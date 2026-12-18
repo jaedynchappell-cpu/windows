@@ -444,7 +444,6 @@ async function handle(req, res) {
         await closeGuacamoleSession(current.rows[0]);
         await client.query("UPDATE apex_sessions SET guac_auth_ciphertext=NULL WHERE id=$1", [match[1]]);
         if (current.rows[0].provider === "aws-workspaces" && current.rows[0].provider_ref) {
-          const aws = createWorkSpacesProvider({ env: process.env });
           await stopAwsWorkspaceIfIdle(current.rows[0].machine_id, current.rows[0].provider_ref, match[1]);
         }
       } catch (error) {
