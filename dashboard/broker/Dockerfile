@@ -1,0 +1,9 @@
+FROM node:22-alpine
+ENV NODE_ENV=production PORT=8788 HOST=0.0.0.0
+WORKDIR /app
+COPY dashboard/broker/package.json ./package.json
+RUN npm install --omit=dev --no-audit --no-fund
+COPY dashboard/broker/server.js ./server.js
+USER node
+EXPOSE 8788
+CMD ["node", "server.js"]
