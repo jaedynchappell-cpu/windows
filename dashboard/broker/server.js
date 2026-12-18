@@ -9,10 +9,15 @@ const HOST = process.env.HOST || "0.0.0.0";
 const ISSUER = (process.env.OIDC_ISSUER || "").replace(/\/$/, "");
 const AUDIENCE = process.env.OIDC_AUDIENCE || "";
 const JWKS_URL = process.env.OIDC_JWKS_URL || "";
+const AUTHORIZATION_ENDPOINT = process.env.OIDC_AUTHORIZATION_ENDPOINT || "";
+const TOKEN_ENDPOINT = process.env.OIDC_TOKEN_ENDPOINT || "";
+const CLIENT_ID = process.env.OIDC_CLIENT_ID || "";
+const REDIRECT_URI = process.env.OIDC_REDIRECT_URI || "";
+const OIDC_SCOPE = process.env.OIDC_SCOPE || "openid profile email";
 const DATABASE_URL = process.env.DATABASE_URL || "";
 
-if (!ISSUER || !AUDIENCE || !JWKS_URL || !DATABASE_URL) {
-  console.error("OIDC_ISSUER, OIDC_AUDIENCE, OIDC_JWKS_URL, and DATABASE_URL are required.");
+if (!ISSUER || !AUDIENCE || !JWKS_URL || !DATABASE_URL || !AUTHORIZATION_ENDPOINT || !TOKEN_ENDPOINT || !CLIENT_ID) {
+  console.error("OIDC_ISSUER, OIDC_AUDIENCE, OIDC_JWKS_URL, OIDC_AUTHORIZATION_ENDPOINT, OIDC_TOKEN_ENDPOINT, OIDC_CLIENT_ID, and DATABASE_URL are required.");
   process.exit(1);
 }
 const jwks = createRemoteJWKSet(new URL(JWKS_URL), { timeoutDuration: 5000, cooldownDuration: 30000 });
@@ -92,6 +97,10 @@ async function handle(req, res) {
     catch { send(res, 503, { ok: false, service: "apex-cloud-session-broker" }); }
     return;
   }
+  if (req.method === "GET" && url.pathname === "/config") {
+    send(res, 200, { issuer: ISSUER, authorizationEndpoint: AUTHORIZATION_ENDPOINT, tokenEndpoint: TOKEN_ENDPOINT, clientId: CLIENT_ID, redirectUri: REDIRECT_URI || null, scope: OIDC_SCOPE });
+    return;
+  }
   if (!url.pathname.startsWith("/v1/")) { send(res, 404, { error: "Not found" }); return; }
   const identity = await authenticate(req);
   if (!identity) { send(res, 401, { error: "Valid OIDC access token required" }); return; }
@@ -149,7 +158,7 @@ async function handle(req, res) {
     }
 
     const match = url.pathname.match(/^\/v1\/sessions\/([0-9a-f-]{36})$/i);
-    if (match && req.method === "GET") {
+    if (match && !match[2] && req.method === "GET") {
       const result = await client.query(
         "SELECT id, machine_id, state, created_at, expires_at, revoked_at FROM apex_sessions WHERE id = $1 AND owner_subject = $2",
         [match[1], identity.subject]
@@ -160,7 +169,7 @@ async function handle(req, res) {
       return;
     }
 
-    if (match && req.method === "DELETE") {
+    if (match && !match[2] && req.method === "DELETE") {
       const result = await client.query(
         "UPDATE apex_sessions SET state = 'revoked', revoked_at = now() WHERE id = $1 AND owner_subject = $2 AND revoked_at IS NULL RETURNING id",
         [match[1], identity.subject]
@@ -174,8 +183,15 @@ async function handle(req, res) {
       return;
     }
 
-    if (match && req.method === "POST" && url.pathname.endsWith("/stream")) {
-      send(res, 503, { error: "Remote streaming adapter is not configured. No desktop endpoint is exposed yet." });
+    if (match && match[2] && req.method === "POST") {
+      const supplied = req.headers["x-apex-session-credential"] || "";
+      const hash = crypto.createHash("sha256").update(String(supplied)).digest("hex");
+      const session = await client.query(
+        "SELECT id FROM apex_sessions WHERE id = $1 AND owner_subject = $2 AND token_hash = $3 AND state = 'pending' AND revoked_at IS NULL AND expires_at > now()",
+        [match[1], identity.subject, hash]
+      );
+      if (!session.rowCount) { send(res, 401, { error: "Session credential is invalid, expired, or revoked" }); return; }
+      send(res, 503, { error: "Remote streaming adapter is not configured. Session ownership was verified, but no desktop endpoint is exposed yet." });
       return;
     }
 
