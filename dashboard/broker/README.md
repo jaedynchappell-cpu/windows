@@ -26,6 +26,18 @@ All routes except `GET /health` require a valid bearer access token.
 
 The session credential is returned once and only its SHA-256 hash is stored. Credentials are never logged or returned by the session status route. The database enforces that a session's owner must also own its machine.
 
+## Free, paid, and owner accounts
+
+New accounts start on the **free** plan (one assigned machine). The **paid** plan allows up to three assigned machines. The service operator's verified account can be marked as **owner**, which bypasses account-level machine quotas. This is an account entitlement only: it does not create unlimited physical CPU, RAM, GPU, storage, or provider capacity.
+
+The broker adds the plan columns safely at startup for existing PostgreSQL volumes. Trusted operators can change a plan or grant owner status with:
+
+```sh
+docker compose exec broker-db psql -U apex -d apex -f /opt/apex/manage-account.sql
+```
+
+Run this only through private operator access. Enter the exact OIDC `sub` value, choose `free` or `paid`, and set owner status to `true` only for the service owner's verified account. The provisioning helper enforces the free/paid machine limits. Paid status is currently an operator-managed entitlement; automated checkout, payment webhooks, invoices, and cancellation handling are not implemented yet. Never grant paid status based on a browser request.
+
 ## Remote streaming status
 
 The dashboard includes a browser PKCE sign-in flow and owner-scoped machine list. The remote input client is in `../remote-input.js` and `../remote-session.js`; see [device client guide](../REMOTE-CLIENTS.md). The broker intentionally returns `adapter-not-configured` for new sessions. The `POST /v1/sessions/:id/stream` route returns 503 until a real streaming adapter validates the short-lived credential and enforces session ownership. Do not point this at the current shared Windows container: that container is not an isolated per-user machine. The existing browser viewer is still a single-machine preview.
