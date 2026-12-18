@@ -47,9 +47,9 @@ Web / Chromebook / tablet / PWA / Google / Xbox-facing clients
 ## Delivery milestones
 
 1. **Architecture and safety baseline:** Preserve a safe development branch, document the shared-platform design, and identify current backend gaps.
-2. **Web client foundation:** Make the responsive web dashboard the canonical client; connect it to the authenticated API without exposing host controls.
-3. **Session broker and streaming adapter:** Add a user-authorized session flow and a replaceable streaming interface; verify keyboard/mouse behavior in Chrome and touch behavior on tablets.
-4. **PWA / Google packaging:** Add installability and validate the intended Google distribution target, including tablet layouts.
+2. **Web client foundation:** Make the responsive web dashboard the canonical client; connect it to the authenticated API without exposing host controls. The dashboard now includes tablet touch sizing, a web app manifest, app icon, and an offline shell; verify installation on real ChromeOS and tablet devices.
+3. **Session broker and streaming adapter:** Add a user-authorized session flow and a replaceable streaming interface; verify keyboard/mouse behavior in Chrome and touch behavior on tablets. The current stream viewer still needs a broker and tablet-specific input/orientation validation.
+4. **PWA / Google packaging:** Validate install/update behavior and the intended Google distribution target, including tablet layouts. A native Google Play wrapper remains a later decision, not part of the web PWA.
 5. **Xbox feasibility and client:** Test the supported console route and keyboard/mouse input before implementing an Xbox-specific package.
 6. **Production hosting:** Deploy to a real Linux host/provider with verified KVM, storage, network capacity, and optional GPU; add monitoring, backups, and recovery.
 
@@ -58,7 +58,7 @@ Web / Chromebook / tablet / PWA / Google / Xbox-facing clients
 - The current dashboard is a preview and its machine controls are intentionally disabled.
 - The management API currently targets a single fixed Windows container, rather than user-owned machines and sessions.
 - The existing browser viewer is not yet wrapped by a shared authenticated session broker.
-- Tablet-specific touch interaction and orientation behavior need implementation and testing.
+- The dashboard now has responsive tablet layouts and touch-sized controls, but actual remote-stream touch gestures, stream resizing/orientation, and device testing remain outstanding.
 - The Codespaces compose file requests resources from the Codespaces environment; it does not guarantee 8 vCPU, 32 GB RAM, KVM, persistent production storage, or GPU access.
 - The Guacamole setup must be treated as experimental until its PostgreSQL schema initialization and Windows connection provisioning are verified.
 - The production Compose stack and Codespaces stack differ; production deployment must be tested on a supported Linux VM host.
