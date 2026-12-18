@@ -1,0 +1,63 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DescribeWorkSpacesForProvisioning",
+      "Effect": "Allow",
+      "Action": "workspaces:DescribeWorkspaces",
+      "Resource": "*"
+    },
+    {
+      "Sid": "CreateOnlyInApprovedDirectoryAndBundle",
+      "Effect": "Allow",
+      "Action": "workspaces:CreateWorkspaces",
+      "Resource": [
+        "arn:aws:workspaces:REPLACE_WITH_REGION:REPLACE_WITH_ACCOUNT_ID:directory/REPLACE_WITH_DIRECTORY_ID",
+        "arn:aws:workspaces:REPLACE_WITH_REGION:REPLACE_WITH_ACCOUNT_ID:workspacebundle/REPLACE_WITH_BUNDLE_ID"
+      ]
+    },
+    {
+      "Sid": "CreateOnlyTaggedApexWorkSpaces",
+      "Effect": "Allow",
+      "Action": "workspaces:CreateWorkspaces",
+      "Resource": "arn:aws:workspaces:REPLACE_WITH_REGION:REPLACE_WITH_ACCOUNT_ID:workspace/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/ApexCloudManaged": "true"
+        }
+      }
+    },
+    {
+      "Sid": "TagOnlyApexWorkSpacesAtCreation",
+      "Effect": "Allow",
+      "Action": "workspaces:CreateTags",
+      "Resource": "arn:aws:workspaces:REPLACE_WITH_REGION:REPLACE_WITH_ACCOUNT_ID:workspace/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/ApexCloudManaged": "true"
+        },
+        "ForAllValues:StringEquals": {
+          "aws:TagKeys": [
+            "ApexCloudManaged",
+            "ApexCloudOwner",
+            "ApexCloudRequest"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "ManageOnlyTaggedApexWorkSpaces",
+      "Effect": "Allow",
+      "Action": [
+        "workspaces:StartWorkspaces",
+        "workspaces:StopWorkspaces"
+      ],
+      "Resource": "arn:aws:workspaces:REPLACE_WITH_REGION:REPLACE_WITH_ACCOUNT_ID:workspace/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/ApexCloudManaged": "true"
+        }
+      }
+    }
+  ]
+}
