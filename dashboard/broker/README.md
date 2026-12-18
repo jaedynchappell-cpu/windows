@@ -32,6 +32,6 @@ The dashboard includes a browser PKCE sign-in flow and owner-scoped machine list
 
 ## Provisioning and security
 
-Machine rows must be created by trusted host automation after a dedicated VM and storage volume have been allocated for the exact OIDC subject. Never add a public endpoint that accepts Docker options, container names, host paths, images, or arbitrary commands. Keep the database private, require TLS to the public reverse proxy, and use provider MFA. Back up the database and audit log.
+Machine rows must be created by trusted host automation after a dedicated VM and storage volume have been allocated for the exact OIDC subject. For a controlled development seed, run `psql "$BROKER_DATABASE_URL" -f dashboard/broker/provision-machine.sql`; the helper prompts for the exact OIDC `sub` claim and creates the machine in `provisioning` state. Do not mark it `ready` until the VM is isolated and a tested stream adapter is attached. Never add a public endpoint that accepts Docker options, container names, host paths, images, or arbitrary commands. Keep the database private, require TLS to the public reverse proxy, and use provider MFA. Back up the database and audit log.
 
 This broker is a foundation, not a claim of production-ready hosting. Before public launch, add a tested streaming gateway, provisioning worker, quotas, billing/abuse controls, account recovery, alerting, database backups, and an independent security review.
