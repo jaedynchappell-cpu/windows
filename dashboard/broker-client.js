@@ -174,6 +174,7 @@
       client_id: config.clientId,
       redirect_uri: redirectUri,
       scope: config.scope,
+      audience: config.audience,
       state,
       code_challenge: codeChallenge,
       code_challenge_method: "S256"
@@ -189,7 +190,7 @@
   (async () => {
     try {
       config = await broker("/config");
-      if (!config.issuer || !config.authorizationEndpoint || !config.tokenEndpoint || !config.clientId) throw new Error("Identity provider configuration is incomplete.");
+      if (!config.issuer || !config.authorizationEndpoint || !config.tokenEndpoint || !config.clientId || !config.audience) throw new Error("Identity provider configuration is incomplete.");
       if (config.redirectUri && new URL(config.redirectUri).origin !== location.origin) throw new Error("OIDC redirect URI must use this dashboard's origin.");
       await finishLogin();
       if (!accessToken) status("Secure account service is ready. Sign in to view your own machines.");
