@@ -333,7 +333,7 @@ async function handle(req, res) {
         await client.query("BEGIN");
         const account = await client.query("SELECT plan,is_owner FROM apex_users WHERE oidc_subject=$1 FOR UPDATE", [identity.subject]);
         const row = account.rows[0];
-        const count = await client.query("SELECT count(*)::int AS total FROM apex_machines WHERE owner_subject=$1 AND deleted_at IS NULL AND status <> 'disabled'", [identity.subject]);
+        const count = await client.query("SELECT count(*)::int AS total FROM apex_machines WHERE owner_subject=$1 AND deleted_at IS NULL AND status NOT IN ('disabled','error')", [identity.subject]);
         const limit = row.is_owner ? null : (row.plan === "paid" ? 3 : 1);
         if (limit !== null && count.rows[0].total >= limit) {
           await client.query("ROLLBACK");
