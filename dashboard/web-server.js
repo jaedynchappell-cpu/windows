@@ -3,8 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 const PORT = Number(process.env.PORT || 8080);
-const API_HOST = process.env.API_HOST || "dashboard-api";
-const API_PORT = Number(process.env.API_PORT || 8787);
 const BROKER_HOST = process.env.BROKER_HOST || "session-broker";
 const BROKER_PORT = Number(process.env.BROKER_PORT || 8788);
 const ROOT = path.resolve(process.env.STATIC_ROOT || "/app");
