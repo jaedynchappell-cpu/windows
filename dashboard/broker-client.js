@@ -121,7 +121,7 @@
         row.insertAdjacentElement("afterend", viewer);
         const remote = window.ApexGuacClient.mount(viewer, streamResult.stream);
         activeStreams.set(sessionId, remote);
-        status("Your private Windows desktop is connected. The session expires at " + new Date(result.session.expiresAt).toLocaleTimeString() + ".", "good");
+        status("Your private Windows desktop stream is starting. The session expires at " + new Date(result.session.expiresAt).toLocaleTimeString() + ".", "good");
         create.textContent = "Connected";
         const revoke = document.createElement("button");
         revoke.className = "apex-logout";
