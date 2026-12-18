@@ -4,7 +4,7 @@ This worker consumes trusted provisioning jobs from PostgreSQL and creates one i
 
 ## Enable only on a Linux cloud host
 
-The host must provide KVM (`/dev/kvm`), TUN (`/dev/net/tun`), Docker Engine, enough available CPU/RAM/disk for every guest, and a private network. A Chromebook is a client, not the VM host. Each default guest reserves 2 vCPU, 8 GiB RAM, and a 64 GiB virtual disk. First boot can take up to 20 minutes while Windows installs.
+The host must provide KVM (`/dev/kvm`), TUN (`/dev/net/tun`), Docker Engine, enough available CPU/RAM/disk for every guest, and a private network. A Chromebook is a client, not the VM host. Each default guest is configured for 2 vCPU, 8 GiB guest RAM, and a 64 GiB virtual disk; the container memory cap reserves an additional 2 GiB for the QEMU host process. First boot can take up to 20 minutes while Windows installs.
 
 Generate a separate encryption key and keep it in the host's secret manager:
 
