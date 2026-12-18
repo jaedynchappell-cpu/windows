@@ -213,7 +213,8 @@ async function stopAwsWorkspaceIfIdle(machineId, workspaceId, sessionId) {
   );
   if (!active.rowCount) {
     const aws = createWorkSpacesProvider({ env: process.env });
-    await aws.stop(workspaceId);
+    const workspace = await aws.describe(workspaceId);
+    if (workspace?.state === "AVAILABLE") await aws.stop(workspaceId);
   }
 }
 
