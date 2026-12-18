@@ -1,0 +1,35 @@
+# Optional per-account Windows VM provisioning profile.
+# Requires a Linux cloud host with KVM, Docker Engine, and sufficient resources.
+services:
+  provisioning-worker:
+    build:
+      context: .
+      dockerfile: dashboard/provisioner/Dockerfile
+    container_name: apex-cloud-provisioner
+    environment:
+      DATABASE_URL: postgres://apex:${BROKER_DB_PASSWORD:?Set BROKER_DB_PASSWORD in .env}@broker-db:5432/apex
+      DOCKER_SOCKET: /var/run/docker.sock
+      APEX_DESKTOP_NETWORK: apex-desktops
+      WINDOWS_IMAGE: ${APEX_WINDOWS_IMAGE:-dockurr/windows:latest}
+      WINDOWS_CPU_CORES: ${APEX_WINDOWS_CPU_CORES:-2}
+      WINDOWS_RAM_GB: ${APEX_WINDOWS_RAM_GB:-8}
+      WINDOWS_DISK_GB: ${APEX_WINDOWS_DISK_GB:-64}
+      MACHINE_CREDENTIAL_KEY: ${MACHINE_CREDENTIAL_KEY:?Set MACHINE_CREDENTIAL_KEY to a base64 32-byte key}
+      PROVISIONER_POLL_MS: "5000"
+    group_add:
+      - "${DOCKER_GID:?Set DOCKER_GID to the Docker socket group ID in .env}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      broker-db:
+        condition: service_healthy
+    networks:
+      - default
+    restart: unless-stopped
+
+networks:
+  apex-desktops:
+    name: apex-desktops
+    driver: bridge
+    internal: true
+    attachable: true
