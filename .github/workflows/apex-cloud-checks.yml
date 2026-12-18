@@ -35,6 +35,7 @@ jobs:
           node --check dashboard/broker-client.js
           node --check dashboard/remote-input.js
           node --check dashboard/remote-session.js
+          node --check dashboard/remote-guacamole.js
           node --check dashboard/app.js
           node --check dashboard/service-worker.js
 
@@ -46,6 +47,6 @@ jobs:
           DASHBOARD_API_TOKEN: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           DOCKER_GID: "999"
           BROKER_DB_PASSWORD: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-          MACHINE_CREDENTIAL_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+          MACHINE_CREDENTIAL_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=\n          GUACAMOLE_JSON_SECRET: 0123456789abcdef0123456789abcdef
           CLOUDFLARE_TUNNEL_TOKEN: test-placeholder-tunnel-token
         run: docker compose -f compose.yml -f compose.cloudflare.yml -f compose.apex-cloud.yml config --quiet
