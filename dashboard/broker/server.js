@@ -1,0 +1,205 @@
+import http from "node:http";
+import crypto from "node:crypto";
+import pg from "pg";
+import { createRemoteJWKSet, jwtVerify } from "jose";
+
+const { Pool } = pg;
+const PORT = Number(process.env.PORT || 8788);
+const HOST = process.env.HOST || "0.0.0.0";
+const ISSUER = (process.env.OIDC_ISSUER || "").replace(/\/$/, "");
+const AUDIENCE = process.env.OIDC_AUDIENCE || "";
+const JWKS_URL = process.env.OIDC_JWKS_URL || "";
+const DATABASE_URL = process.env.DATABASE_URL || "";
+
+if (!ISSUER || !AUDIENCE || !JWKS_URL || !DATABASE_URL) {
+  console.error("OIDC_ISSUER, OIDC_AUDIENCE, OIDC_JWKS_URL, and DATABASE_URL are required.");
+  process.exit(1);
+}
+const jwks = createRemoteJWKSet(new URL(JWKS_URL), { timeoutDuration: 5000, cooldownDuration: 30000 });
+const pool = new Pool({ connectionString: DATABASE_URL, max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
+const rateBuckets = new Map();
+const SESSION_TTL_SECONDS = Math.min(Math.max(Number(process.env.SESSION_TTL_SECONDS || 300), 60), 900);
+
+function send(res, status, body) {
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store, private",
+    "pragma": "no-cache",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'"
+  });
+  res.end(JSON.stringify(body));
+}
+
+function rateLimit(req, res) {
+  const key = req.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const bucket = rateBuckets.get(key) || { start: now, count: 0 };
+  if (now - bucket.start > 60000) { bucket.start = now; bucket.count = 0; }
+  bucket.count += 1;
+  rateBuckets.set(key, bucket);
+  if (rateBuckets.size > 5000) {
+    for (const [address, value] of rateBuckets) if (now - value.start > 60000) rateBuckets.delete(address);
+  }
+  if (bucket.count > 120) { send(res, 429, { error: "Too many requests" }); return false; }
+  return true;
+}
+
+async function authenticate(req) {
+  const header = req.headers.authorization || "";
+  if (!header.startsWith("Bearer ")) return null;
+  const token = header.slice(7);
+  if (!token || token.length > 8192) return null;
+  try {
+    const { payload } = await jwtVerify(token, jwks, {
+      issuer: ISSUER,
+      audience: AUDIENCE,
+      algorithms: ["RS256", "ES256"]
+    });
+    if (typeof payload.sub !== "string" || payload.sub.length < 1 || payload.sub.length > 255) return null;
+    return { subject: payload.sub, email: typeof payload.email === "string" ? payload.email.slice(0, 320) : null };
+  } catch {
+    return null;
+  }
+}
+
+async function readJson(req) {
+  let raw = "";
+  for await (const chunk of req) {
+    raw += chunk;
+    if (Buffer.byteLength(raw) > 4096) throw new Error("Request body too large");
+  }
+  return raw ? JSON.parse(raw) : {};
+}
+
+async function ensureUser(client, identity) {
+  await client.query(
+    "INSERT INTO apex_users (oidc_subject, email, last_seen_at) VALUES ($1, $2, now()) ON CONFLICT (oidc_subject) DO UPDATE SET email = COALESCE(EXCLUDED.email, apex_users.email), last_seen_at = now()",
+    [identity.subject, identity.email]
+  );
+}
+
+function safeMachine(row) {
+  return { id: row.id, name: row.name, platform: row.platform, status: row.status, createdAt: row.created_at };
+}
+
+async function handle(req, res) {
+  if (!rateLimit(req, res)) return;
+  const url = new URL(req.url, "http://localhost");
+  if (req.method === "GET" && url.pathname === "/health") {
+    try { await pool.query("SELECT 1"); send(res, 200, { ok: true, service: "apex-cloud-session-broker" }); }
+    catch { send(res, 503, { ok: false, service: "apex-cloud-session-broker" }); }
+    return;
+  }
+  if (!url.pathname.startsWith("/v1/")) { send(res, 404, { error: "Not found" }); return; }
+  const identity = await authenticate(req);
+  if (!identity) { send(res, 401, { error: "Valid OIDC access token required" }); return; }
+
+  const client = await pool.connect();
+  try {
+    await ensureUser(client, identity);
+
+    if (req.method === "GET" && url.pathname === "/v1/me") {
+      const result = await client.query("SELECT oidc_subject, email, created_at FROM apex_users WHERE oidc_subject = $1", [identity.subject]);
+      send(res, 200, { account: result.rows[0] });
+      return;
+    }
+
+    if (req.method === "GET" && url.pathname === "/v1/machines") {
+      const result = await client.query(
+        "SELECT id, name, platform, status, created_at FROM apex_machines WHERE owner_subject = $1 AND deleted_at IS NULL ORDER BY created_at DESC",
+        [identity.subject]
+      );
+      send(res, 200, { machines: result.rows.map(safeMachine) });
+      return;
+    }
+
+    if (req.method === "POST" && url.pathname === "/v1/sessions") {
+      let body;
+      try { body = await readJson(req); } catch { send(res, 400, { error: "Invalid or oversized JSON body" }); return; }
+      if (typeof body.machineId !== "string" || body.machineId.length > 64) {
+        send(res, 400, { error: "machineId is required" }); return;
+      }
+      const machine = await client.query(
+        "SELECT id, name, platform, status FROM apex_machines WHERE id = $1 AND owner_subject = $2 AND deleted_at IS NULL FOR UPDATE",
+        [body.machineId, identity.subject]
+      );
+      if (!machine.rowCount) { send(res, 404, { error: "Machine not found" }); return; }
+      if (machine.rows[0].status !== "ready") { send(res, 409, { error: "Machine is not ready for a remote session" }); return; }
+
+      const sessionId = crypto.randomUUID();
+      const sessionSecret = crypto.randomBytes(32).toString("base64url");
+      const tokenHash = crypto.createHash("sha256").update(sessionSecret).digest("hex");
+      const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
+      await client.query(
+        "INSERT INTO apex_sessions (id, machine_id, owner_subject, token_hash, state, expires_at) VALUES ($1, $2, $3, $4, 'pending', $5)",
+        [sessionId, body.machineId, identity.subject, tokenHash, expiresAt]
+      );
+      await client.query(
+        "INSERT INTO apex_audit_events (actor_subject, event_type, resource_id, metadata) VALUES ($1, 'session.created', $2, $3::jsonb)",
+        [identity.subject, sessionId, JSON.stringify({ machineId: body.machineId })]
+      );
+      send(res, 201, {
+        session: { id: sessionId, state: "pending", expiresAt: expiresAt.toISOString() },
+        streamCredential: sessionSecret,
+        stream: { state: "adapter-not-configured", endpoint: null }
+      });
+      return;
+    }
+
+    const match = url.pathname.match(/^\/v1\/sessions\/([0-9a-f-]{36})$/i);
+    if (match && req.method === "GET") {
+      const result = await client.query(
+        "SELECT id, machine_id, state, created_at, expires_at, revoked_at FROM apex_sessions WHERE id = $1 AND owner_subject = $2",
+        [match[1], identity.subject]
+      );
+      if (!result.rowCount) { send(res, 404, { error: "Session not found" }); return; }
+      const session = result.rows[0];
+      send(res, 200, { session: { id: session.id, machineId: session.machine_id, state: session.revoked_at ? "revoked" : session.state, createdAt: session.created_at, expiresAt: session.expires_at } });
+      return;
+    }
+
+    if (match && req.method === "DELETE") {
+      const result = await client.query(
+        "UPDATE apex_sessions SET state = 'revoked', revoked_at = now() WHERE id = $1 AND owner_subject = $2 AND revoked_at IS NULL RETURNING id",
+        [match[1], identity.subject]
+      );
+      if (!result.rowCount) { send(res, 404, { error: "Session not found or already revoked" }); return; }
+      await client.query(
+        "INSERT INTO apex_audit_events (actor_subject, event_type, resource_id) VALUES ($1, 'session.revoked', $2)",
+        [identity.subject, match[1]]
+      );
+      send(res, 200, { ok: true, sessionId: match[1], state: "revoked" });
+      return;
+    }
+
+    if (match && req.method === "POST" && url.pathname.endsWith("/stream")) {
+      send(res, 503, { error: "Remote streaming adapter is not configured. No desktop endpoint is exposed yet." });
+      return;
+    }
+
+    send(res, 404, { error: "Unknown broker route" });
+  } finally {
+    client.release();
+  }
+}
+
+const server = http.createServer((req, res) => {
+  handle(req, res).catch((error) => {
+    console.error("Broker request failed:", error.message);
+    if (!res.headersSent) send(res, 503, { error: "Session broker unavailable" });
+    else res.destroy();
+  });
+});
+server.requestTimeout = 10000;
+server.headersTimeout = 10000;
+server.listen(PORT, HOST, () => console.log("Apex Cloud session broker listening on " + HOST + ":" + PORT));
+
+async function shutdown() {
+  server.close();
+  await pool.end();
+  process.exit(0);
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
