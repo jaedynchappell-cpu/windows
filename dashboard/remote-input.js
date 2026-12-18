@@ -96,9 +96,12 @@
     surface.addEventListener("pointerup", onPointerUp);
     surface.addEventListener("pointercancel", onPointerUp);
     surface.addEventListener("wheel", onWheel, { passive: false });
-    surface.addEventListener("keydown", (event) => onKey(event, "down"));
-    surface.addEventListener("keyup", (event) => onKey(event, "up"));
-    surface.addEventListener("contextmenu", (event) => event.preventDefault());
+    const onKeyDown = (event) => onKey(event, "down");
+    const onKeyUp = (event) => onKey(event, "up");
+    const onContextMenu = (event) => event.preventDefault();
+    surface.addEventListener("keydown", onKeyDown);
+    surface.addEventListener("keyup", onKeyUp);
+    surface.addEventListener("contextmenu", onContextMenu);
     surface.style.touchAction = "none";
     surface.tabIndex = surface.tabIndex >= 0 ? surface.tabIndex : 0;
 
@@ -129,6 +132,9 @@
         surface.removeEventListener("pointerup", onPointerUp);
         surface.removeEventListener("pointercancel", onPointerUp);
         surface.removeEventListener("wheel", onWheel);
+        surface.removeEventListener("keydown", onKeyDown);
+        surface.removeEventListener("keyup", onKeyUp);
+        surface.removeEventListener("contextmenu", onContextMenu);
         activePointers.clear();
         pointerState.clear();
       }
