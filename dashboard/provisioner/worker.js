@@ -111,7 +111,7 @@ async function provision(job) {
       "CPU_CORES=" + CPU_CORES,
       "RAM_SIZE=" + RAM_GB + "G",
       "DISK_SIZE=" + DISK_GB + "G",
-      "RDP=Y"
+      "AUDIO=Y"
     ],
     Labels: {
       "apex-cloud.managed": "true",
