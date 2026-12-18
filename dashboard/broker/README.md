@@ -20,6 +20,7 @@ All routes except `GET /health` require a valid bearer access token.
 
 - `GET /v1/me`: current account.
 - `GET /v1/machines`: only machines owned by the current OIDC subject.
+- `POST /v1/machines` with an optional `name`: enqueue a dedicated Windows VM for the current account. The broker locks the account row and enforces its free/paid/owner machine quota before creating the job.
 - `POST /v1/sessions` with `{"machineId":"..." }`: create a short-lived pending session only for an owned, ready machine.
 - `GET /v1/sessions/:id`: inspect an owned session.
 - `DELETE /v1/sessions/:id`: revoke an owned session.
@@ -44,6 +45,6 @@ The dashboard includes a browser PKCE sign-in flow and owner-scoped machine list
 
 ## Provisioning and security
 
-Machine rows must be created by trusted host automation after a dedicated VM and storage volume have been allocated for the exact OIDC subject. For a controlled development seed, run `docker compose exec broker-db psql -U apex -d apex -f /opt/apex/provision-machine.sql`; the helper prompts for the exact OIDC `sub` claim and creates the machine in `provisioning` state. Do not mark it `ready` until the VM is isolated and a tested stream adapter is attached. Never add a public endpoint that accepts Docker options, container names, host paths, images, or arbitrary commands. Keep the database private, require TLS to the public reverse proxy, and use provider MFA. Back up the database and audit log.
+The optional `compose.apex-cloud.yml` profile adds a trusted provisioning worker. It consumes broker-created jobs and creates a separate KVM-backed Windows guest container and persistent volume per machine on a Linux cloud host. The worker alone has Docker socket access; it is not exposed publicly. Machine credentials are generated randomly and encrypted at rest. The broker and worker must share the private `MACHINE_CREDENTIAL_KEY` value. For a controlled development seed, run `docker compose exec broker-db psql -U apex -d apex -f /opt/apex/provision-machine.sql`; the helper prompts for the exact OIDC `sub` claim and creates the machine in `provisioning` state. Do not mark it `ready` until the VM is isolated and a tested stream adapter is attached. Never add a public endpoint that accepts Docker options, container names, host paths, images, or arbitrary commands. Keep the database private, require TLS to the public reverse proxy, and use provider MFA. Back up the database and audit log.
 
-This broker is a foundation, not a claim of production-ready hosting. Before public launch, add a tested streaming gateway, provisioning worker, quotas, billing/abuse controls, account recovery, alerting, database backups, and an independent security review.
+The provisioning profile is an early single-host compute adapter, not a production fleet. A cloud host with KVM, Docker, adequate capacity, Windows licensing, and spend controls is still required. Browser streaming is not implemented yet; the broker continues to return HTTP 503 for stream requests until a separate authenticated gateway is deployed. Before public launch, add that gateway, autoscaling/multi-host scheduling, quotas, billing/abuse controls, account recovery, alerting, database backups, and an independent security review.
