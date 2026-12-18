@@ -11,5 +11,5 @@ COPY dashboard/manifest.webmanifest ./manifest.webmanifest
 COPY dashboard/apex-icon.svg ./apex-icon.svg
 COPY dashboard/service-worker.js ./service-worker.js
 EXPOSE 8080
-USER node
+USER 1000:1000
 CMD ["node", "web-server.js"]
