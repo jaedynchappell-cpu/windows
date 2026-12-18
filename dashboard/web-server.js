@@ -49,18 +49,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (url.pathname.startsWith("/api/")) {
-    const proxy = http.request({
-      hostname: API_HOST,
-      port: API_PORT,
-      path: url.pathname + url.search,
-      method: req.method,
-      headers: { ...req.headers, host: API_HOST }
-    }, (upstream) => {
-      res.writeHead(upstream.statusCode || 502, upstream.headers);
-      upstream.pipe(res);
-    });
-    proxy.on("error", () => send(res, 502, "Management API unavailable"));
-    req.pipe(proxy);
+    send(res, 404, "Legacy single-machine admin API is not available through the public dashboard");
     return;
   }
 
