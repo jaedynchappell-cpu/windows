@@ -20,6 +20,14 @@ if (!ISSUER || !AUDIENCE || !JWKS_URL || !DATABASE_URL || !AUTHORIZATION_ENDPOIN
   console.error("OIDC_ISSUER, OIDC_AUDIENCE, OIDC_JWKS_URL, OIDC_AUTHORIZATION_ENDPOINT, OIDC_TOKEN_ENDPOINT, OIDC_CLIENT_ID, and DATABASE_URL are required.");
   process.exit(1);
 }
+for (const [label, value] of [["OIDC_ISSUER", ISSUER], ["OIDC_JWKS_URL", JWKS_URL], ["OIDC_AUTHORIZATION_ENDPOINT", AUTHORIZATION_ENDPOINT], ["OIDC_TOKEN_ENDPOINT", TOKEN_ENDPOINT]]) {
+  try {
+    if (new URL(value).protocol !== "https:") throw new Error("HTTPS required");
+  } catch {
+    console.error(label + " must be a valid HTTPS URL.");
+    process.exit(1);
+  }
+}
 const jwks = createRemoteJWKSet(new URL(JWKS_URL), { timeoutDuration: 5000, cooldownDuration: 30000 });
 const pool = new Pool({ connectionString: DATABASE_URL, max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
 const rateBuckets = new Map();
