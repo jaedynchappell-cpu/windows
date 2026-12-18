@@ -144,8 +144,22 @@ async function handle(req, res) {
     await ensureUser(client, identity);
 
     if (req.method === "GET" && url.pathname === "/v1/me") {
-      const result = await client.query("SELECT oidc_subject, email, created_at FROM apex_users WHERE oidc_subject = $1", [identity.subject]);
-      send(res, 200, { account: result.rows[0] });
+      const result = await client.query("SELECT oidc_subject, email, created_at, plan, is_owner FROM apex_users WHERE oidc_subject = $1", [identity.subject]);
+      const row = result.rows[0];
+      const effectivePlan = row.is_owner ? "owner" : row.plan;
+      send(res, 200, {
+        account: {
+          subject: row.oidc_subject,
+          email: row.email,
+          createdAt: row.created_at,
+          plan: effectivePlan,
+          isOwner: row.is_owner,
+          limits: {
+            machines: row.is_owner ? null : (row.plan === "paid" ? 3 : 1),
+            unlimited: row.is_owner
+          }
+        }
+      });
       return;
     }
 
@@ -244,7 +258,18 @@ const server = http.createServer((req, res) => {
 });
 server.requestTimeout = 10000;
 server.headersTimeout = 10000;
-server.listen(PORT, HOST, () => console.log("Apex Cloud session broker listening on " + HOST + ":" + PORT));
+async function ensurePlanSchema() {
+  // Safe for existing installations whose PostgreSQL volume predates plan support.
+  await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS plan varchar(16) NOT NULL DEFAULT 'free' CHECK (plan IN ('free', 'paid'))");
+  await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS is_owner boolean NOT NULL DEFAULT false");
+}
+
+ensurePlanSchema()
+  .then(() => server.listen(PORT, HOST, () => console.log("Apex Cloud session broker listening on " + HOST + ":" + PORT)))
+  .catch((error) => {
+    console.error("Broker schema initialization failed:", error.message);
+    process.exit(1);
+  });
 
 async function shutdown() {
   server.close();
