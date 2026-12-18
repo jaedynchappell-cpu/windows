@@ -38,7 +38,7 @@ APEX_MACHINE_PROVIDER=aws-workspaces
 Run the AWS worker using the optional Compose profile:
 
 ```sh
-docker compose -f compose.yml -f compose.apex-cloud.yml --profile aws-workspaces up -d --build
+docker compose -f compose.yml -f compose.aws-workspaces.yml --profile aws-workspaces up -d --build
 ```
 
 The AWS worker must run with an IAM workload role. The AWS role must allow only the WorkSpaces operations and directory/bundle resources required by this service. The actual AWS API permissions should be reviewed against the actions used by the provider and worker before enabling provisioning.
