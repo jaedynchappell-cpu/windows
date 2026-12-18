@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "apex-cloud-shell-v1";
+const CACHE_NAME = "apex-cloud-shell-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
