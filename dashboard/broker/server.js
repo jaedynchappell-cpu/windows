@@ -447,7 +447,7 @@ async function handle(req, res) {
           await stopAwsWorkspaceIfIdle(current.rows[0].machine_id, current.rows[0].provider_ref, match[1]);
         }
       } catch (error) {
-        console.warn("Remote stream revocation or WorkSpace stop will be retried:", error.message);
+        console.warn("Remote stream revocation or WorkSpace stop failed:", error.message);
       }
       send(res, 200, { ok: true, sessionId: match[1], state: "revoked" });
       return;
