@@ -157,7 +157,7 @@ async function handle(req, res) {
       return;
     }
 
-    const match = url.pathname.match(/^\/v1\/sessions\/([0-9a-f-]{36})$/i);
+    const match = url.pathname.match(/^\/v1\/sessions\/([0-9a-f-]{36})(\/stream)?$/i);
     if (match && !match[2] && req.method === "GET") {
       const result = await client.query(
         "SELECT id, machine_id, state, created_at, expires_at, revoked_at FROM apex_sessions WHERE id = $1 AND owner_subject = $2",
