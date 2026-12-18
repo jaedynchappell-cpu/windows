@@ -158,6 +158,9 @@
             link.style.display = "inline-block";
             link.style.textDecoration = "none";
             link.style.margin = "10px 0";
+            link.style.padding = "11px 14px";
+            link.style.borderRadius = "9px";
+            link.style.fontWeight = "700";
             const note = document.createElement("p");
             note.textContent = "AWS WorkSpaces opens in a new tab. Sign in there with your assigned WorkSpaces directory account.";
             viewer.append(note, link);
