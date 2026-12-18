@@ -75,29 +75,10 @@
     <div class="footer" id="help">Apex Cloud · Control Center · Secure connection required</div>
   </main>
 </div>
-<script>
-  const $ = (id) => document.getElementById(id);
-  const controls = [
-    {id:"cpu", value:"cpuValue", metric:"cpuMetric", format:v=>v+" cores"},
-    {id:"ram", value:"ramValue", metric:"ramMetric", format:v=>v+" GB"},
-    {id:"disk", value:"diskValue", metric:"diskMetric", format:v=>v+" GB"}
-  ];
-  controls.forEach(item => $(item.id).addEventListener("input", () => {
-    const value = item.format($(item.id).value);
-    $(item.value).textContent = value;
-    $(item.metric).textContent = value;
-  }));
-  $("savePreview").addEventListener("click", () => {
-    $("saveMessage").textContent = "Preview updated in this page only. Apply resource values in .env, then recreate the VM container.";
-  });
-</script>
+<script src="./app.js" defer></script>
   <script src="./remote-input.js" defer></script>
   <script src="./remote-session.js" defer></script>
   <script src="./broker-client.js" defer></script>
-  <script>
-    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
-      window.addEventListener("load", () => navigator.serviceWorker.register("/service-worker.js").catch(() => {}));
-    }
-  </script>
+  
 </body>
 </html>
