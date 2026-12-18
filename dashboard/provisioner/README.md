@@ -1,0 +1,31 @@
+# Apex Cloud Windows provisioning worker
+
+This worker consumes trusted provisioning jobs from PostgreSQL and creates one isolated Windows VM container and one persistent Docker volume per machine account. It is an early single-host cloud compute adapter, not an elastic multi-region cloud scheduler.
+
+## Enable only on a Linux cloud host
+
+The host must provide KVM (`/dev/kvm`), TUN (`/dev/net/tun`), Docker Engine, enough available CPU/RAM/disk for every guest, and a private network. A Chromebook is a client, not the VM host. Each default guest reserves 2 vCPU, 8 GiB RAM, and a 64 GiB virtual disk. First boot can take up to 20 minutes while Windows installs.
+
+Generate a separate encryption key and keep it in the host's secret manager:
+
+```sh
+openssl rand -base64 32
+```
+
+Set `MACHINE_CREDENTIAL_KEY` in the private `.env` to that value. Do not commit it or paste it into GitHub. Also set `BROKER_DB_PASSWORD`, `DOCKER_GID`, and the OIDC variables required by the broker. Then run:
+
+```sh
+docker compose -f compose.yml -f compose.apex-cloud.yml up -d --build
+```
+
+The profile creates an internal-only Docker network named `apex-desktops`. Windows guests receive no public host ports. The worker uses the Docker socket, which is effectively host-administrator access; run it only as trusted backend infrastructure on a dedicated host. Never publish the worker or Docker socket.
+
+## API
+
+After the broker migration has created the queue tables, authenticated users can call `POST /broker/v1/machines` with an optional display name. The broker enforces the account's machine quota and inserts a provisioning job. `GET /broker/v1/machines` reports `provisioning`, `ready`, or `error`. A machine becomes `ready` only after the worker starts its dedicated guest and can reach its private RDP port.
+
+The worker uses the official `dockurr/windows` container image as a KVM-backed guest wrapper. It creates a unique container and persistent volume for every machine, applies CPU/RAM limits, and tags resources with a machine ID and a one-way owner identifier. Credentials are generated randomly and encrypted at rest with AES-256-GCM. The broker and worker must use the same `MACHINE_CREDENTIAL_KEY` before a future streaming gateway can retrieve a machine credential.
+
+## Current limits
+
+This adapter requires a separately provisioned Linux host with KVM and is not yet a production cloud fleet. It does not autoscale hosts, provide GPU passthrough, guarantee Windows licensing, or implement browser streaming. Do not set a machine to ready manually. The RDP port is private to `apex-desktops`; the separate authenticated streaming gateway must be installed before a user can connect. Back up named volumes and PostgreSQL, monitor host capacity, enforce provider spend limits, and complete an independent security review before public launch.
