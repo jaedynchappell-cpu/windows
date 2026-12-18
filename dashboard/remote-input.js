@@ -25,6 +25,14 @@
       surface.focus({ preventScroll: true });
       activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
       if (event.pointerType === "touch" && activePointers.size === 2) {
+        for (const [id, state] of pointerState) {
+          if (state.button) {
+            const prior = activePointers.get(id);
+            const rect = surface.getBoundingClientRect();
+            emit({ type: "pointer", action: "up", x: (prior.x - rect.left) / Math.max(1, rect.width), y: (prior.y - rect.top) / Math.max(1, rect.height), button: state.button, pointerType: "touch" });
+          }
+          pointerState.set(id, { scrolling: true });
+        }
         lastTwoFingerY = [...activePointers.values()].reduce((sum, item) => sum + item.y, 0) / 2;
         pointerState.set(event.pointerId, { scrolling: true });
         return;
@@ -61,7 +69,6 @@
       const state = pointerState.get(event.pointerId);
       if (state?.button) {
         emit({ type: "pointer", action: "up", ...point(event), button: state.button, pointerType: event.pointerType });
-        if (event.pointerType === "touch" && !state.moved) emit({ type: "pointer", action: "click", ...point(event), button: "left" });
       }
       pointerState.delete(event.pointerId);
       activePointers.delete(event.pointerId);
