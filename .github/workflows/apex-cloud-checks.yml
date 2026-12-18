@@ -44,6 +44,12 @@ jobs:
       - name: Run broker tests
         run: npm run check --prefix dashboard/broker
 
+      - name: Validate AWS IAM policy templates
+        run: |
+          python -m json.tool infra/aws-workspaces/iam-policy.template.json > /dev/null
+          python -m json.tool infra/aws-workspaces/ecs-task-trust-policy.template.json > /dev/null
+          python -m json.tool infra/aws-workspaces/ec2-trust-policy.template.json > /dev/null
+
       - name: Validate PWA manifest
         run: node -e "JSON.parse(require('fs').readFileSync('dashboard/manifest.webmanifest', 'utf8'))"
 
