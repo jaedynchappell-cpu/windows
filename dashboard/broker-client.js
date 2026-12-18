@@ -30,6 +30,7 @@
     <div id="apexBrokerMessage" class="apex-broker-message" role="status" aria-live="polite">Checking secure account service…</div>
     <div id="apexBrokerAccount" hidden></div>
     <button class="apex-upgrade" id="apexBrokerUpgrade" type="button" hidden>Upgrade to Paid</button>
+    <button class="apex-login" id="apexBrokerCreate" type="button" hidden>Create Windows PC</button>
     <div id="apexBrokerMachines" class="apex-machine-list"></div>
     <div class="apex-session-note">Remote desktop streaming is not enabled yet. The broker can create and revoke owner-scoped sessions, but no shared desktop stream is exposed until the isolated streaming adapter is installed.</div>
   `;
@@ -41,6 +42,7 @@
   const loginButton = $("apexBrokerLogin");
   const accountBox = $("apexBrokerAccount");
   const upgradeButton = $("apexBrokerUpgrade");
+  const createButton = $("apexBrokerCreate");
   const machineList = $("apexBrokerMachines");
   let config = null;
   let accessToken = "";
@@ -76,6 +78,7 @@
     accountBox.hidden = true;
     accountBox.textContent = "";
     upgradeButton.hidden = true;
+    createButton.hidden = true;
     machineList.replaceChildren();
     loginButton.textContent = "Sign in securely";
     loginButton.disabled = false;
@@ -137,6 +140,7 @@
     const planLabel = account.plan === "owner" ? "Owner · unlimited account quota" : (account.plan === "paid" ? "Paid · up to 3 machines" : "Free · 1 machine");
     accountBox.textContent = "Signed in" + (account.email ? " as " + account.email : "") + " · " + planLabel + ".";
     upgradeButton.hidden = account.isOwner || account.plan === "paid";
+    createButton.hidden = false;
     loginButton.textContent = "Sign out";
     loginButton.className = "apex-logout";
     loginButton.disabled = false;
@@ -144,12 +148,34 @@
     machineList.replaceChildren();
     if (!data.machines.length) {
       const empty = document.createElement("p");
-      empty.textContent = "No machines are assigned to this account yet. Machines are added by trusted cloud-host provisioning, not from this browser.";
+      empty.textContent = "No Windows PCs yet. Create one to queue a dedicated VM for this account.";
       machineList.append(empty);
     } else {
       data.machines.forEach(addMachine);
     }
+    const maximum = account.limits && account.limits.machines;
+    createButton.disabled = maximum !== null && maximum !== undefined && data.machines.length >= maximum;
+    createButton.textContent = createButton.disabled ? "Machine limit reached" : "Create Windows PC";
   }
+  createButton.addEventListener("click", async () => {
+    if (busy || !accessToken) return;
+    busy = true;
+    createButton.disabled = true;
+    createButton.textContent = "Queueing Windows PC…";
+    try {
+      const result = await broker("/v1/machines", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "My Windows PC" })
+      });
+      status("Windows PC queued. Its dedicated VM will appear as ready after the cloud host finishes installation.", "good");
+      await loadAccount();
+    } catch (error) {
+      status(error.message, "bad");
+      createButton.disabled = false;
+      createButton.textContent = "Create Windows PC";
+    } finally { busy = false; }
+  });
   async function finishLogin() {
     const current = new URL(location.href);
     const code = current.searchParams.get("code");
