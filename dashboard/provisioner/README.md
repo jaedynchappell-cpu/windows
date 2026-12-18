@@ -18,7 +18,7 @@ Set `MACHINE_CREDENTIAL_KEY` in the private `.env` to that value. Do not commit 
 docker compose -f compose.yml -f compose.apex-cloud.yml up -d --build
 ```
 
-The profile creates an internal-only Docker network named `apex-desktops`. Windows guests receive no public host ports. The worker uses the Docker socket, which is effectively host-administrator access; run it only as trusted backend infrastructure on a dedicated host. Never publish the worker or Docker socket.
+The profile creates a private Docker bridge network named `apex-desktops`. Windows guests receive no public host ports; the network permits outbound traffic needed for Windows setup, while RDP remains reachable only to trusted containers attached to that network. The worker uses the Docker socket, which is effectively host-administrator access; run it only as trusted backend infrastructure on a dedicated host. Never publish the worker or Docker socket.
 
 ## API
 
