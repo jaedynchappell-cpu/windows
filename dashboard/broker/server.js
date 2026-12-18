@@ -188,6 +188,45 @@ async function handle(req, res) {
       return;
     }
 
+    if (req.method === "POST" && url.pathname === "/v1/machines") {
+      let body;
+      try { body = await readJson(req); } catch { send(res, 400, { error: "Invalid or oversized JSON body" }); return; }
+      const name = typeof body.name === "string" ? body.name.trim() : "My Windows PC";
+      if (!name || name.length > 48 || !/^[a-zA-Z0-9][a-zA-Z0-9 ._-]*$/.test(name)) {
+        send(res, 400, { error: "Machine name must be 1–48 letters, numbers, spaces, dots, underscores, or hyphens." });
+        return;
+      }
+      try {
+        await client.query("BEGIN");
+        const account = await client.query("SELECT plan,is_owner FROM apex_users WHERE oidc_subject=$1 FOR UPDATE", [identity.subject]);
+        const row = account.rows[0];
+        const count = await client.query("SELECT count(*)::int AS total FROM apex_machines WHERE owner_subject=$1 AND deleted_at IS NULL AND status <> 'disabled'", [identity.subject]);
+        const limit = row.is_owner ? null : (row.plan === "paid" ? 3 : 1);
+        if (limit !== null && count.rows[0].total >= limit) {
+          await client.query("ROLLBACK");
+          send(res, 409, { error: "Machine limit reached for this plan.", limit });
+          return;
+        }
+        const created = await client.query(
+          "INSERT INTO apex_machines (owner_subject,name,platform,status) VALUES ($1,$2,'windows-11','provisioning') RETURNING id,name,platform,status,created_at",
+          [identity.subject, name]
+        );
+        const machine = created.rows[0];
+        await client.query("INSERT INTO apex_provisioning_jobs (machine_id,status) VALUES ($1,'pending')", [machine.id]);
+        await client.query(
+          "INSERT INTO apex_audit_events (actor_subject,event_type,resource_id,metadata) VALUES ($1,'machine.provisioning.requested',$2,$3::jsonb)",
+          [identity.subject, machine.id, JSON.stringify({ platform: machine.platform })]
+        );
+        await client.query("COMMIT");
+        send(res, 202, { machine: safeMachine(machine), provisioning: { state: "queued" } });
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        if (error.code === "23505") { send(res, 409, { error: "A provisioning job already exists for this machine." }); return; }
+        throw error;
+      }
+      return;
+    }
+
     if (req.method === "GET" && url.pathname === "/v1/machines") {
       const result = await client.query(
         "SELECT id, name, platform, status, created_at FROM apex_machines WHERE owner_subject = $1 AND deleted_at IS NULL ORDER BY created_at DESC",
@@ -290,6 +329,11 @@ async function ensurePlanSchema() {
   await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS stripe_customer_id varchar(255) UNIQUE");
   await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS stripe_subscription_id varchar(255)");
   await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS subscription_status varchar(32) NOT NULL DEFAULT 'none'");
+  await pool.query("ALTER TABLE apex_machines ADD COLUMN IF NOT EXISTS container_name varchar(128) UNIQUE");
+  await pool.query("ALTER TABLE apex_machines ADD COLUMN IF NOT EXISTS credential_ciphertext text");
+  await pool.query("ALTER TABLE apex_machines ADD COLUMN IF NOT EXISTS provider_ref varchar(255)");
+  await pool.query("CREATE TABLE IF NOT EXISTS apex_provisioning_jobs (id bigserial PRIMARY KEY, machine_id uuid NOT NULL UNIQUE REFERENCES apex_machines(id) ON DELETE CASCADE, status varchar(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','running','complete','failed')), attempts integer NOT NULL DEFAULT 0, last_error text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())");
+  await pool.query("CREATE INDEX IF NOT EXISTS apex_provisioning_jobs_queue_idx ON apex_provisioning_jobs(status,created_at) WHERE status='pending'");
   await pool.query("CREATE TABLE IF NOT EXISTS apex_billing_events (stripe_event_id varchar(255) PRIMARY KEY, event_type varchar(120) NOT NULL, received_at timestamptz NOT NULL DEFAULT now())");
   if (OWNER_OIDC_SUB) {
     await pool.query("INSERT INTO apex_users (oidc_subject) VALUES ($1) ON CONFLICT (oidc_subject) DO NOTHING", [OWNER_OIDC_SUB]);
