@@ -33,7 +33,7 @@ Web / Chromebook / tablet / PWA / Google / Xbox-facing clients
 - **Chromebook/web:** Chrome browser access, responsive layout, keyboard input, trackpad/mouse input, reconnect handling, and no requirement to install a Windows client.
 - **Tablets:** Responsive portrait and landscape layouts; touch-sized controls, menus, and dialogs; pinch/fit behavior where supported by the stream; on-screen touch input where appropriate; and support for an attached physical keyboard and mouse. The remote session should adapt to screen size and orientation without changing the underlying VM.
 - **Google client:** Reuse the same web UI and API. Prefer a PWA as the first installable deliverable; only add a native/package wrapper when a concrete Google distribution target requires it.
-- **Xbox-facing client:** Keyboard and mouse only. Validate the actual console browser/app distribution restrictions and confirm that the chosen remote-streaming surface accepts keyboard and mouse before committing to a native Xbox app. Do not design a controller-only interface.
+- **Xbox-facing client:** Keyboard and mouse only. A browser client mode is present (`?client=xbox`); validate console browser restrictions and real keyboard/mouse event delivery before committing to a native Xbox app. Do not design a controller-only interface.
 - **All clients:** Same identity, permissions, machine state, and session lifecycle. Device-specific code belongs in the client, not in separate VM backends.
 
 ## Security boundaries
@@ -47,18 +47,19 @@ Web / Chromebook / tablet / PWA / Google / Xbox-facing clients
 ## Delivery milestones
 
 1. **Architecture and safety baseline:** Preserve a safe development branch, document the shared-platform design, and identify current backend gaps.
-2. **Web client foundation:** Make the responsive web dashboard the canonical client; connect it to the authenticated API without exposing host controls. The dashboard now includes tablet touch sizing, a web app manifest, app icon, and an offline shell; verify installation on real ChromeOS and tablet devices.
-3. **Session broker and streaming adapter:** Add a user-authorized session flow and a replaceable streaming interface; verify keyboard/mouse behavior in Chrome and touch behavior on tablets. The current stream viewer still needs a broker and tablet-specific input/orientation validation.
+2. **Web client foundation:** The responsive dashboard now includes a PWA shell, tablet touch layouts, browser OIDC Authorization Code + PKCE sign-in, owner-scoped machine lists, and safe public routing. Verify install/update on real ChromeOS and tablet devices.
+3. **Session broker and streaming adapter:** A private PostgreSQL-backed broker now validates OIDC JWTs, scopes machine/session records to the authenticated subject, stores hashed short-lived session credentials, and audits create/revoke events. A real per-user VM provisioning worker and authenticated streaming adapter are still required before a session can show a desktop.
 4. **PWA / Google packaging:** Validate install/update behavior and the intended Google distribution target, including tablet layouts. A native Google Play wrapper remains a later decision, not part of the web PWA.
 5. **Xbox feasibility and client:** Test the supported console route and keyboard/mouse input before implementing an Xbox-specific package.
 6. **Production hosting:** Deploy to a real Linux host/provider with verified KVM, storage, network capacity, and optional GPU; add monitoring, backups, and recovery.
 
 ## Current repository gaps to resolve
 
-- The current dashboard is a preview and its machine controls are intentionally disabled.
-- The management API currently targets a single fixed Windows container, rather than user-owned machines and sessions.
-- The existing browser viewer is not yet wrapped by a shared authenticated session broker.
-- The dashboard now has responsive tablet layouts and touch-sized controls, but actual remote-stream touch gestures, stream resizing/orientation, and device testing remain outstanding.
+- The legacy Docker-socket management API still targets one fixed Windows container and is not proxied through the public dashboard; it must remain loopback-only.
+- The session broker and account-scoped database are implemented, but trusted per-user VM provisioning and host scheduling are not.
+- The streaming adapter is not installed; broker stream handoff intentionally returns 503 rather than exposing the shared Windows viewer.
+- Tablet input bridge and touch keyboard modules are implemented, but require a real streaming data channel and device testing.
+- Xbox browser keyboard/mouse mode is implemented as a client layout, not a native Xbox app; console compatibility must be validated on hardware.
 - The Codespaces compose file requests resources from the Codespaces environment; it does not guarantee 8 vCPU, 32 GB RAM, KVM, persistent production storage, or GPU access.
 - The Guacamole setup must be treated as experimental until its PostgreSQL schema initialization and Windows connection provisioning are verified.
 - The production Compose stack and Codespaces stack differ; production deployment must be tested on a supported Linux VM host.
