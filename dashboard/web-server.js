@@ -107,7 +107,7 @@ server.on("upgrade", (req, socket, head) => {
       if (index % 2 === 0) lines.push(value + ": " + all[index + 1]);
       return lines;
     }, []);
-    socket.write("HTTP/1.1 101 Switching Protocols\\r\\n" + headers.join("\\r\\n") + "\\r\\n\\r\\n");
+    socket.write("HTTP/1.1 101 Switching Protocols\r\n" + headers.join("\r\n") + "\r\n\r\n");
     if (upstreamHead.length) socket.write(upstreamHead);
     if (head.length) upstreamSocket.write(head);
     upstreamSocket.pipe(socket);
@@ -116,7 +116,7 @@ server.on("upgrade", (req, socket, head) => {
     upstreamSocket.on("error", () => socket.destroy());
   });
   upstream.on("response", (response) => {
-    socket.write("HTTP/1.1 " + response.statusCode + " " + (response.statusMessage || "") + "\\r\\n\\r\\n");
+    socket.write("HTTP/1.1 " + response.statusCode + " " + (response.statusMessage || "") + "\r\n\r\n");
     response.pipe(socket);
   });
   upstream.on("error", () => socket.destroy());
