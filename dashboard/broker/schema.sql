@@ -49,6 +49,9 @@ CREATE TABLE IF NOT EXISTS apex_sessions (
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL,
   revoked_at timestamptz,
+  guac_auth_ciphertext text,
+  guac_data_source varchar(128),
+  guac_connection_id varchar(128),
   FOREIGN KEY (machine_id, owner_subject) REFERENCES apex_machines(id, owner_subject) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS apex_sessions_owner_idx ON apex_sessions(owner_subject, created_at DESC);
