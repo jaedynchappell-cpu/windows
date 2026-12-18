@@ -130,7 +130,8 @@
     const result = await broker("/v1/me");
     const account = result.account || {};
     accountBox.hidden = false;
-    accountBox.textContent = "Signed in" + (account.email ? " as " + account.email : "") + ".";
+    const planLabel = account.plan === "owner" ? "Owner · unlimited account quota" : (account.plan === "paid" ? "Paid · up to 3 machines" : "Free · 1 machine");
+    accountBox.textContent = "Signed in" + (account.email ? " as " + account.email : "") + " · " + planLabel + ".";
     loginButton.textContent = "Sign out";
     loginButton.className = "apex-logout";
     loginButton.disabled = false;
