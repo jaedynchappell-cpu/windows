@@ -19,7 +19,7 @@ const DATABASE_URL = process.env.DATABASE_URL || "";
 const OWNER_OIDC_SUB = process.env.OWNER_OIDC_SUB || "";
 const MACHINE_CREDENTIAL_KEY = Buffer.from(process.env.MACHINE_CREDENTIAL_KEY || "", "base64");
 const GUACAMOLE_JSON_SECRET = process.env.GUACAMOLE_JSON_SECRET || "";
-const GUACAMOLE_INTERNAL_URL = (process.env.GUACAMOLE_INTERNAL_URL || "").replace(/\\/$/, "");
+const GUACAMOLE_INTERNAL_URL = (process.env.GUACAMOLE_INTERNAL_URL || "").replace(/\/$/, "");
 
 if (!ISSUER || !AUDIENCE || !JWKS_URL || !DATABASE_URL || !AUTHORIZATION_ENDPOINT || !TOKEN_ENDPOINT || !CLIENT_ID) {
   console.error("OIDC_ISSUER, OIDC_AUDIENCE, OIDC_JWKS_URL, OIDC_AUTHORIZATION_ENDPOINT, OIDC_TOKEN_ENDPOINT, OIDC_CLIENT_ID, and DATABASE_URL are required.");
