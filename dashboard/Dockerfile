@@ -3,6 +3,7 @@ ENV NODE_ENV=production PORT=8080 STATIC_ROOT=/app API_HOST=dashboard-api API_PO
 WORKDIR /app
 COPY dashboard/web-server.js ./web-server.js
 COPY dashboard/index.html ./index.html
+COPY dashboard/app.js ./app.js
 COPY dashboard/broker-client.js ./broker-client.js
 COPY dashboard/remote-input.js ./remote-input.js
 COPY dashboard/remote-session.js ./remote-session.js
