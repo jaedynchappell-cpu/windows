@@ -72,11 +72,18 @@
         key.className = label.length > 1 ? "apex-key wide" : "apex-key";
         key.textContent = label === "Space" ? "Space" : label;
         const value = label === "Space" ? " " : label.length === 1 ? label : label;
+        let pressed = false;
         key.addEventListener("pointerdown", (event) => {
           event.preventDefault();
+          if (pressed) return;
+          pressed = true;
           bridge.sendKey(value, code, "down");
         });
-        const release = () => bridge.sendKey(value, code, "up");
+        const release = () => {
+          if (!pressed) return;
+          pressed = false;
+          bridge.sendKey(value, code, "up");
+        };
         key.addEventListener("pointerup", release);
         key.addEventListener("pointercancel", release);
         key.addEventListener("lostpointercapture", release);
@@ -107,6 +114,7 @@
       .apex-remote-touch-controls{display:flex;gap:8px;flex-wrap:wrap}
       .apex-remote-keyboard-toggle{justify-self:start}
       .apex-remote-keyboard{display:grid;gap:6px;padding:10px;background:#e9edf5;border-radius:12px;touch-action:manipulation}
+      .apex-remote-keyboard[hidden]{display:none}
       .apex-key-row{display:flex;justify-content:center;gap:5px}
       .apex-key-row .apex-key{flex:1;min-width:0;max-width:72px;min-height:44px;padding:8px 5px;background:#fff;color:#263248;border:1px solid #d5dce8;box-shadow:0 2px 0 #c7cfdd}
       .apex-key-row .apex-key.wide{max-width:110px}
