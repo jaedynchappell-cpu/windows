@@ -2,35 +2,36 @@
 
 ## Product direction
 
-Apex Cloud is a shared cloud-PC platform with multiple clients, not three separate cloud-PC products. The web client is the first-class experience and the reference implementation. Chromebook, Google/Android, and Xbox-facing clients should connect to the same account, machine inventory, API, and remote-session service.
+Apex Cloud is a shared cloud-PC platform with multiple clients, not separate cloud-PC products. The web client is the first-class experience and reference implementation. Chromebook, tablets, Google/Android, and an Xbox-facing client should connect to the same account, machine inventory, API, and remote-session service.
 
-Keyboard and mouse are the required input model. Controller support is out of scope unless explicitly added later.
+Keyboard and mouse are the required input model for desktop-style use. Controller support is out of scope unless explicitly added later. Tablets also need touch-first controls and layouts.
 
 ## High-level architecture
 
 ```text
-Web client / PWA       Google client       Xbox-facing client
-        \                    |                    /
-         +----------- Shared Apex Cloud API -----+
-                             |
+Web / Chromebook / tablet / PWA / Google / Xbox-facing clients
+                              |
+                    Shared Apex Cloud API
+                              |
                     Identity + session broker
-                             |
+                              |
                   Machine lifecycle service
-                             |
+                              |
                 VM host(s) + persistent storage
-                             |
+                              |
                 Remote desktop / game streaming
 ```
 
-- **Clients:** Responsive web app first. A PWA can provide installable Chromebook and supported mobile experiences. A Google Play package can be considered after the web client and authentication flows are stable. An Xbox client must be validated against Xbox platform policies and supported app/input capabilities before choosing a packaging route.
+- **Clients:** Responsive web app first. A PWA can provide installable Chromebook and supported mobile/tablet experiences. A Google Play package can be considered after the web client and authentication flows are stable. An Xbox client must be validated against platform policies and supported app/input capabilities before choosing a packaging route.
 - **Shared API:** One authenticated API for accounts, machine inventory, machine actions, configuration, and session creation. Client apps must not talk directly to Docker or VM hosts.
 - **Session broker:** Authenticates the user, checks machine access, and issues short-lived session credentials or a protected connection URL.
 - **Compute:** Linux VM hosts provide actual CPU, RAM, storage, virtualization, and optional GPU. Requested VM profiles are not guarantees; capacity checks and host scheduling must enforce available resources.
-- **Streaming:** Keep the remote desktop/game-streaming implementation behind a replaceable adapter. The existing Windows browser viewer can be the initial compatibility path. Guacamole may be evaluated as another adapter, but should not become a permanent dependency until its database initialization, Windows connection provisioning, input behavior, and performance are verified.
+- **Streaming:** Keep remote desktop/game streaming behind a replaceable adapter. The existing Windows browser viewer can be the initial compatibility path. Guacamole may be evaluated as another adapter, but should not become a permanent dependency until its database initialization, Windows connection provisioning, input behavior, and performance are verified.
 
-## Chromebook, Google, and Xbox requirements
+## Device requirements
 
 - **Chromebook/web:** Chrome browser access, responsive layout, keyboard input, trackpad/mouse input, reconnect handling, and no requirement to install a Windows client.
+- **Tablets:** Responsive portrait and landscape layouts; touch-sized controls, menus, and dialogs; pinch/fit behavior where supported by the stream; on-screen touch input where appropriate; and support for an attached physical keyboard and mouse. The remote session should adapt to screen size and orientation without changing the underlying VM.
 - **Google client:** Reuse the same web UI and API. Prefer a PWA as the first installable deliverable; only add a native/package wrapper when a concrete Google distribution target requires it.
 - **Xbox-facing client:** Keyboard and mouse only. Validate the actual console browser/app distribution restrictions and confirm that the chosen remote-streaming surface accepts keyboard and mouse before committing to a native Xbox app. Do not design a controller-only interface.
 - **All clients:** Same identity, permissions, machine state, and session lifecycle. Device-specific code belongs in the client, not in separate VM backends.
@@ -39,7 +40,7 @@ Web client / PWA       Google client       Xbox-facing client
 
 - Never expose the Docker socket, VM management API, RDP port, or host administration interface to the public internet.
 - Clients authenticate to the public API over HTTPS. Use short-lived, scoped session credentials; do not embed long-lived host/API secrets in a client app.
-- A session broker validates user ownership and machine state before opening a stream.
+- A session broker validates user ownership and machine access before opening a stream.
 - Remote desktop endpoints must be protected by identity-aware access controls. A hard-to-guess URL is not authentication.
 - Keep host management on a private network and audit machine start/stop/restart and session creation.
 
@@ -47,9 +48,9 @@ Web client / PWA       Google client       Xbox-facing client
 
 1. **Architecture and safety baseline:** Preserve a safe development branch, document the shared-platform design, and identify current backend gaps.
 2. **Web client foundation:** Make the responsive web dashboard the canonical client; connect it to the authenticated API without exposing host controls.
-3. **Session broker and streaming adapter:** Add a user-authorized session flow and a replaceable streaming interface; verify keyboard/mouse behavior in Chrome.
-4. **PWA / Google packaging:** Add installability and validate the intended Google distribution target.
-5. **Xbox feasibility and client:** Test the supported console route and input behavior before implementing an Xbox-specific package.
+3. **Session broker and streaming adapter:** Add a user-authorized session flow and a replaceable streaming interface; verify keyboard/mouse behavior in Chrome and touch behavior on tablets.
+4. **PWA / Google packaging:** Add installability and validate the intended Google distribution target, including tablet layouts.
+5. **Xbox feasibility and client:** Test the supported console route and keyboard/mouse input before implementing an Xbox-specific package.
 6. **Production hosting:** Deploy to a real Linux host/provider with verified KVM, storage, network capacity, and optional GPU; add monitoring, backups, and recovery.
 
 ## Current repository gaps to resolve
@@ -57,6 +58,7 @@ Web client / PWA       Google client       Xbox-facing client
 - The current dashboard is a preview and its machine controls are intentionally disabled.
 - The management API currently targets a single fixed Windows container, rather than user-owned machines and sessions.
 - The existing browser viewer is not yet wrapped by a shared authenticated session broker.
+- Tablet-specific touch interaction and orientation behavior need implementation and testing.
 - The Codespaces compose file requests resources from the Codespaces environment; it does not guarantee 8 vCPU, 32 GB RAM, KVM, persistent production storage, or GPU access.
 - The Guacamole setup must be treated as experimental until its PostgreSQL schema initialization and Windows connection provisioning are verified.
 - The production Compose stack and Codespaces stack differ; production deployment must be tested on a supported Linux VM host.
