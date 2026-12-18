@@ -6,6 +6,12 @@ Use **Amazon Web Services (AWS) Amazon WorkSpaces Personal** as the first manage
 
 For the first deployment, evaluate **US East (Ohio), us-east-2**. Confirm service/bundle availability and run latency tests before fixing the production region. Graphics G7 is documented as available in Ohio.
 
+## Implementation status
+
+The AWS WorkSpaces provider, account-owned provisioning queue worker, session lifecycle hooks, and browser handoff are now implemented in the repository and merged to `master`. The separate `infra/aws-workspaces/` folder contains the AWS account setup guide and least-privilege workload-role policy templates.
+
+This is still not a live deployment. No AWS account resources have been created, no directory or bundle has been selected, and no real WorkSpace has been provisioned or streamed. AWS provisioning remains disabled by default.
+
 ## Why this fits Apex Cloud
 
 - **One desktop per account:** WorkSpaces Personal assigns a persistent desktop to a user; each user returns to their own desktop and files.
@@ -56,4 +62,4 @@ A free Apex plan cannot mean unlimited free cloud compute. Free accounts must ha
 
 ## Not deployed yet
 
-This document records the provider choice and integration plan. It does **not** create an AWS account, provision WorkSpaces, configure IAM, enable Windows 11 BYOL, or connect a live desktop stream. Those actions require the business owner's AWS account, billing approval, and private credentials. The existing broker remains fail-closed until a real WorkSpaces adapter is implemented and tested.
+This document records the provider choice and integration status. It does **not** create an AWS account, provision WorkSpaces, configure IAM, enable Windows 11 BYOL, or prove a live desktop stream. Those actions require the account owner's AWS account, billing approval, directory/bundle setup, and private workload-role credentials. Keep AWS provisioning disabled until the controlled test in [the AWS setup guide](../infra/aws-workspaces/README.md) has passed.
