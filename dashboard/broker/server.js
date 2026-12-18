@@ -208,11 +208,15 @@ async function closeGuacamoleSession(session) {
 
 async function reapExpiredSessions() {
   const result = await pool.query(
-    "SELECT id,guac_auth_ciphertext FROM apex_sessions WHERE guac_auth_ciphertext IS NOT NULL AND (expires_at <= now() OR revoked_at IS NOT NULL) ORDER BY expires_at LIMIT 50"
+    "SELECT s.id,s.guac_auth_ciphertext,m.provider,m.provider_ref FROM apex_sessions s JOIN apex_machines m ON m.id=s.machine_id AND m.owner_subject=s.owner_subject WHERE (s.guac_auth_ciphertext IS NOT NULL OR m.provider='aws-workspaces') AND (s.expires_at <= now() OR s.revoked_at IS NOT NULL) ORDER BY s.expires_at LIMIT 50"
   );
   for (const session of result.rows) {
     try {
       await closeGuacamoleSession(session);
+      if (session.provider === "aws-workspaces" && session.provider_ref && process.env.AWS_WORKSPACES_ENABLED === "true") {
+        const aws = createWorkSpacesProvider({ env: process.env });
+        await aws.stop(session.provider_ref);
+      }
       await pool.query("UPDATE apex_sessions SET guac_auth_ciphertext=NULL,state=CASE WHEN revoked_at IS NULL THEN 'expired' ELSE 'revoked' END WHERE id=$1", [session.id]);
     } catch (error) {
       console.warn("Could not close an expired remote stream:", error.message);
