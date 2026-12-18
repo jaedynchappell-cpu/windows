@@ -150,13 +150,13 @@ async function claimJob() {
   try {
     await client.query("BEGIN");
     const result = await client.query(
-      "SELECT j.id,j.machine_id,m.owner_subject,m.id,m.name FROM apex_provisioning_jobs j JOIN apex_machines m ON m.id=j.machine_id WHERE j.status='pending' AND m.deleted_at IS NULL ORDER BY j.created_at FOR UPDATE OF j SKIP LOCKED LIMIT 1"
+      "SELECT j.id AS job_id,j.machine_id,m.owner_subject,m.name FROM apex_provisioning_jobs j JOIN apex_machines m ON m.id=j.machine_id WHERE j.status='pending' AND m.deleted_at IS NULL ORDER BY j.created_at FOR UPDATE OF j SKIP LOCKED LIMIT 1"
     );
     if (!result.rowCount) { await client.query("COMMIT"); return null; }
     const row = result.rows[0];
-    await client.query("UPDATE apex_provisioning_jobs SET status='running',attempts=attempts+1,updated_at=now() WHERE id=$1", [row.id]);
+    await client.query("UPDATE apex_provisioning_jobs SET status='running',attempts=attempts+1,updated_at=now() WHERE id=$1", [row.job_id]);
     await client.query("COMMIT");
-    return { id: row.id, machine: { id: row.machine_id, owner_subject: row.owner_subject, name: row.name } };
+    return { id: row.job_id, machine: { id: row.machine_id, owner_subject: row.owner_subject, name: row.name } };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
