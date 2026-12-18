@@ -22,7 +22,6 @@ services:
       - "4822"
     networks:
       - default
-      - apex-desktops
     restart: unless-stopped
 
   guacamole:
@@ -50,7 +49,6 @@ services:
     environment:
       DATABASE_URL: postgres://apex:${BROKER_DB_PASSWORD:?Set BROKER_DB_PASSWORD in .env}@broker-db:5432/apex
       DOCKER_SOCKET: /var/run/docker.sock
-      APEX_DESKTOP_NETWORK: apex-desktops
       WINDOWS_IMAGE: ${APEX_WINDOWS_IMAGE:-dockurr/windows:latest}
       WINDOWS_CPU_CORES: ${APEX_WINDOWS_CPU_CORES:-2}
       WINDOWS_RAM_GB: ${APEX_WINDOWS_RAM_GB:-8}
@@ -64,14 +62,8 @@ services:
     depends_on:
       session-broker:
         condition: service_healthy
+      guacd:
+        condition: service_started
     networks:
       - default
-      - apex-desktops
     restart: unless-stopped
-
-networks:
-  apex-desktops:
-    name: apex-desktops
-    driver: bridge
-    internal: false
-    attachable: true
