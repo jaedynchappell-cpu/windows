@@ -31,7 +31,7 @@
       "Sid": "TagOnlyApexWorkSpacesAtCreation",
       "Effect": "Allow",
       "Action": "workspaces:CreateTags",
-      "Resource": "arn:aws:workspaces:REPLACE_WITH_REGION:REPLACE_WITH_ACCOUNT_ID:workspace/*",
+      "Resource": "*",
       "Condition": {
         "StringEquals": {
           "aws:RequestTag/ApexCloudManaged": "true"
