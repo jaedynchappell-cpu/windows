@@ -9,7 +9,8 @@
     .apex-account{margin:0 0 22px;padding:20px;background:#fff;border:1px solid #e8ecf3;border-radius:16px;box-shadow:0 12px 36px rgba(29,45,78,.05)}
     .apex-account-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
     .apex-account h3{margin:0;font-size:16px}.apex-account p{color:#778198;font-size:12px;margin:5px 0 14px}
-    .apex-account button{border:0;border-radius:9px;padding:11px 14px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;min-height:44px}
+.apex-account button{border:0;border-radius:9px;padding:11px 14px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;min-height:44px}
+    .apex-upgrade{background:#f5c542;color:#252a34;margin-top:10px}
     .apex-login{background:#2864e8;color:#fff}.apex-logout,.apex-revoke{background:#eef2f8;color:#4f5b70}
     .apex-broker-message{margin-top:12px;padding:10px 12px;border-radius:9px;background:#f3f5f9;color:#657086;font-size:12px}
     .apex-broker-message[data-kind=bad]{background:#fff0ee;color:#a23a31}
@@ -28,6 +29,7 @@
     <p>Sign in through your configured identity provider. Your account can only see machines assigned to that account.</p>
     <div id="apexBrokerMessage" class="apex-broker-message" role="status" aria-live="polite">Checking secure account service…</div>
     <div id="apexBrokerAccount" hidden></div>
+    <button class="apex-upgrade" id="apexBrokerUpgrade" type="button" hidden>Upgrade to Paid</button>
     <div id="apexBrokerMachines" class="apex-machine-list"></div>
     <div class="apex-session-note">Remote desktop streaming is not enabled yet. The broker can create and revoke owner-scoped sessions, but no shared desktop stream is exposed until the isolated streaming adapter is installed.</div>
   `;
@@ -38,6 +40,7 @@
   const message = $("apexBrokerMessage");
   const loginButton = $("apexBrokerLogin");
   const accountBox = $("apexBrokerAccount");
+  const upgradeButton = $("apexBrokerUpgrade");
   const machineList = $("apexBrokerMachines");
   let config = null;
   let accessToken = "";
@@ -72,6 +75,7 @@
     accessToken = "";
     accountBox.hidden = true;
     accountBox.textContent = "";
+    upgradeButton.hidden = true;
     machineList.replaceChildren();
     loginButton.textContent = "Sign in securely";
     loginButton.disabled = false;
@@ -132,6 +136,7 @@
     accountBox.hidden = false;
     const planLabel = account.plan === "owner" ? "Owner · unlimited account quota" : (account.plan === "paid" ? "Paid · up to 3 machines" : "Free · 1 machine");
     accountBox.textContent = "Signed in" + (account.email ? " as " + account.email : "") + " · " + planLabel + ".";
+    upgradeButton.hidden = account.isOwner || account.plan === "paid";
     loginButton.textContent = "Sign out";
     loginButton.className = "apex-logout";
     loginButton.disabled = false;
@@ -198,6 +203,24 @@
     }).toString();
     location.assign(authorize.toString());
   }
+
+  upgradeButton.addEventListener("click", async () => {
+    if (busy || !accessToken) return;
+    busy = true;
+    upgradeButton.disabled = true;
+    upgradeButton.textContent = "Opening secure checkout…";
+    try {
+      const result = await broker("/v1/billing/checkout", { method: "POST" });
+      if (!result.checkoutUrl || new URL(result.checkoutUrl).hostname !== "checkout.stripe.com") {
+        throw new Error("Payment provider returned an unexpected checkout destination.");
+      }
+      location.assign(result.checkoutUrl);
+    } catch (error) {
+      status(error.message, "bad");
+      upgradeButton.disabled = false;
+      upgradeButton.textContent = "Upgrade to Paid";
+    } finally { busy = false; }
+  });
 
   loginButton.addEventListener("click", async () => {
     if (accessToken) { clearAccount(); status("Signed out. Your access token was cleared from page memory."); return; }
