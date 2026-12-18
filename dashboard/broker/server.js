@@ -333,7 +333,15 @@ async function handle(req, res) {
           return;
         }
         if (!["docker-kvm", "aws-workspaces"].includes(MACHINE_PROVIDER)) { send(res, 503, { error: "The configured machine provider is not supported" }); return; }
-      if (MACHINE_PROVIDER === "aws-workspaces" && process.env.AWS_WORKSPACES_ENABLED !== "true") { send(res, 503, { error: "AWS WorkSpaces provisioning is not enabled by the operator" }); return; }
+      if (MACHINE_PROVIDER === "aws-workspaces") {
+        if (process.env.AWS_WORKSPACES_ENABLED !== "true") { send(res, 503, { error: "AWS WorkSpaces provisioning is not enabled by the operator" }); return; }
+        if (!process.env.AWS_REGION || !process.env.AWS_WORKSPACES_DIRECTORY_ID || !process.env.AWS_WORKSPACES_BUNDLE_ID) {
+          send(res, 503, { error: "AWS WorkSpaces region, directory, and bundle must be configured before creating desktops" }); return;
+        }
+        let webAccessUrl;
+        try { webAccessUrl = new URL(AWS_WORKSPACES_WEB_ACCESS_URL); } catch { send(res, 503, { error: "The organization WorkSpaces Web Access URL is not configured" }); return; }
+        if (webAccessUrl.protocol !== "https:") { send(res, 503, { error: "The organization WorkSpaces Web Access URL must use HTTPS" }); return; }
+      }
       const created = await client.query(
           "INSERT INTO apex_machines (owner_subject,name,platform,status,provider) VALUES ($1,$2,'windows-11','provisioning',$3) RETURNING id,name,platform,status,provider,created_at",
           [identity.subject, name, MACHINE_PROVIDER]
