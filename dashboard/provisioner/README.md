@@ -12,7 +12,7 @@ Generate a separate encryption key and keep it in the host's secret manager:
 openssl rand -base64 32
 ```
 
-Set `MACHINE_CREDENTIAL_KEY` in the private `.env` to that value. Do not commit it or paste it into GitHub. Also set `BROKER_DB_PASSWORD`, `DOCKER_GID`, and the OIDC variables required by the broker. Then run:
+Set `MACHINE_CREDENTIAL_KEY` in the private `.env` to that value. Generate a second key for Guacamole JSON authentication with `openssl rand -hex 16` and set it as `GUACAMOLE_JSON_SECRET`. Do not commit either key or paste it into GitHub. Also set `BROKER_DB_PASSWORD`, `DOCKER_GID`, and the OIDC variables required by the broker. Then run:
 
 ```sh
 docker compose -f compose.yml -f compose.apex-cloud.yml up -d --build
@@ -24,8 +24,8 @@ The profile creates a private Docker bridge network named `apex-desktops`. Windo
 
 After the broker migration has created the queue tables, authenticated users can call `POST /broker/v1/machines` with an optional display name. The broker enforces the account's machine quota and inserts a provisioning job. `GET /broker/v1/machines` reports `provisioning`, `ready`, or `error`. A machine becomes `ready` only after the worker starts its dedicated guest and can reach its private RDP port.
 
-The worker uses the official `dockurr/windows` container image as a KVM-backed guest wrapper. It creates a unique container and persistent volume for every machine, applies CPU/RAM limits, and tags resources with a machine ID and a one-way owner identifier. Credentials are generated randomly and encrypted at rest with AES-256-GCM. The broker and worker must use the same `MACHINE_CREDENTIAL_KEY` before a future streaming gateway can retrieve a machine credential.
+The worker uses the official `dockurr/windows` container image as a KVM-backed guest wrapper. It creates a unique container and persistent volume for every machine, applies CPU/RAM limits, and tags resources with a machine ID and a one-way owner identifier. Credentials are generated randomly and encrypted at rest with AES-256-GCM. The broker and worker must use the same `MACHINE_CREDENTIAL_KEY`; the broker and Guacamole must share `GUACAMOLE_JSON_SECRET`.
 
 ## Current limits
 
-This adapter requires a separately provisioned Linux host with KVM and is not yet a production cloud fleet. It does not autoscale hosts, provide GPU passthrough, guarantee Windows licensing, or implement browser streaming. Do not set a machine to ready manually. The RDP port is private to `apex-desktops`; the separate authenticated streaming gateway must be installed before a user can connect. Back up named volumes and PostgreSQL, monitor host capacity, enforce provider spend limits, and complete an independent security review before public launch.
+This adapter requires a separately provisioned Linux host with KVM and is not yet a production cloud fleet. It does not autoscale hosts, provide GPU passthrough, guarantee Windows licensing, or autoscale across multiple cloud hosts. Do not set a machine to ready manually. The RDP port is private to `apex-desktops`; the private Guacamole gateway must be running and the matching secrets must be configured before a user can connect. Back up named volumes and PostgreSQL, monitor host capacity, enforce provider spend limits, and complete an independent security review before public launch.
