@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import {
+  WorkSpacesClient,
   CreateWorkspacesCommand,
   DescribeWorkspacesCommand,
   StartWorkspacesCommand,
@@ -37,7 +38,8 @@ function workspaceIdFrom(result) {
  * credentials or long-lived access keys from a client.
  */
 export function createWorkSpacesProvider({ client, env = process.env }) {
-  if (!client || typeof client.send !== "function") throw new Error("An AWS WorkSpaces client is required");
+  const awsClient = client || new WorkSpacesClient({ region: required("AWS_REGION", env.AWS_REGION) });
+  if (typeof awsClient.send !== "function") throw new Error("An AWS WorkSpaces client is required");
 
   function configuration() {
     if (env.AWS_WORKSPACES_ENABLED !== TRUE) {
@@ -63,7 +65,7 @@ export function createWorkSpacesProvider({ client, env = process.env }) {
     }
     // The OIDC subject is never used as an AWS directory username. A trusted,
     // operator-approved identity link must be resolved before calling here.
-    const response = await client.send(new CreateWorkspacesCommand({
+    const response = await awsClient.send(new CreateWorkspacesCommand({
       Workspaces: [{
         DirectoryId: config.directoryId,
         UserName: directoryUserName,
@@ -89,7 +91,7 @@ export function createWorkSpacesProvider({ client, env = process.env }) {
 
   async function describe(workspaceId) {
     required("workspaceId", workspaceId);
-    const response = await client.send(new DescribeWorkspacesCommand({ WorkspaceIds: [workspaceId] }));
+    const response = await awsClient.send(new DescribeWorkspacesCommand({ WorkspaceIds: [workspaceId] }));
     const item = response?.Workspaces?.[0];
     if (!item) return null;
     return {
@@ -107,7 +109,7 @@ export function createWorkSpacesProvider({ client, env = process.env }) {
 
   async function start(workspaceId) {
     required("workspaceId", workspaceId);
-    const response = await client.send(new StartWorkspacesCommand({
+    const response = await awsClient.send(new StartWorkspacesCommand({
       StartWorkspaceRequests: [{ WorkspaceId: workspaceId }]
     }));
     const failure = response?.FailedRequests?.[0];
@@ -117,7 +119,7 @@ export function createWorkSpacesProvider({ client, env = process.env }) {
 
   async function stop(workspaceId) {
     required("workspaceId", workspaceId);
-    const response = await client.send(new StopWorkspacesCommand({
+    const response = await awsClient.send(new StopWorkspacesCommand({
       StopWorkspaceRequests: [{ WorkspaceId: workspaceId }]
     }));
     const failure = response?.FailedRequests?.[0];
@@ -127,7 +129,7 @@ export function createWorkSpacesProvider({ client, env = process.env }) {
 
   async function terminate(workspaceId) {
     required("workspaceId", workspaceId);
-    const response = await client.send(new TerminateWorkspacesCommand({
+    const response = await awsClient.send(new TerminateWorkspacesCommand({
       TerminateWorkspaceRequests: [{ WorkspaceId: workspaceId }]
     }));
     const failure = response?.FailedRequests?.[0];
