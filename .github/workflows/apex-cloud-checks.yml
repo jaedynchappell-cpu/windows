@@ -5,6 +5,7 @@ on:
     branches:
       - master
       - codex/web-first-multi-device-platform
+      - codex/apex-cloud-provisioning-streaming
   pull_request:
 
 permissions:
@@ -28,6 +29,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check dashboard/broker/server.js
+          node --check dashboard/provisioner/worker.js
           node --check dashboard/broker/billing.js
           node --check dashboard/web-server.js
           node --check dashboard/broker-client.js
@@ -44,5 +46,6 @@ jobs:
           DASHBOARD_API_TOKEN: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           DOCKER_GID: "999"
           BROKER_DB_PASSWORD: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          MACHINE_CREDENTIAL_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
           CLOUDFLARE_TUNNEL_TOKEN: test-placeholder-tunnel-token
-        run: docker compose -f compose.yml -f compose.cloudflare.yml config --quiet
+        run: docker compose -f compose.yml -f compose.cloudflare.yml -f compose.apex-cloud.yml config --quiet
