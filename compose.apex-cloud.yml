@@ -66,6 +66,7 @@ services:
         condition: service_healthy
     networks:
       - default
+      - apex-desktops
     restart: unless-stopped
 
 networks:
