@@ -12,7 +12,7 @@ Set these values in the private deployment environment:
 - `BROKER_DATABASE_URL`: PostgreSQL connection string.
 - `SESSION_TTL_SECONDS`: optional; clamped to 60–900 seconds (default 300).
 
-Use an OIDC provider that issues signed access tokens for this API. Configure the provider's allowed signing algorithm as RS256 or ES256. Never accept ID tokens as API access tokens unless the provider explicitly defines them for this API audience.
+Use an OIDC provider that issues signed access tokens for this API. Register the dashboard as a public SPA client with Authorization Code + PKCE (S256), no embedded client secret, and the exact dashboard callback URI. Configure the provider's allowed signing algorithm as RS256 or ES256 and ensure the access token audience matches `OIDC_AUDIENCE`. The issuer, JWKS, authorization, and token endpoints must use HTTPS. Never accept ID tokens as API access tokens unless the provider explicitly defines them for this API audience. The browser keeps the access token in page memory only; a reload requires signing in again.
 
 ## Routes
 
@@ -28,7 +28,7 @@ The session credential is returned once and only its SHA-256 hash is stored. Cre
 
 ## Remote streaming status
 
-The broker intentionally returns `adapter-not-configured` for new sessions. The `POST /v1/sessions/:id/stream` route returns 503 until a real streaming adapter validates the short-lived credential and enforces session ownership. Do not point this at the current shared Windows container: that container is not an isolated per-user machine. The existing browser viewer is still a single-machine preview.
+The dashboard includes a browser PKCE sign-in flow and owner-scoped machine list. The remote input client is in `../remote-input.js` and `../remote-session.js`; see [device client guide](../REMOTE-CLIENTS.md). The broker intentionally returns `adapter-not-configured` for new sessions. The `POST /v1/sessions/:id/stream` route returns 503 until a real streaming adapter validates the short-lived credential and enforces session ownership. Do not point this at the current shared Windows container: that container is not an isolated per-user machine. The existing browser viewer is still a single-machine preview.
 
 ## Provisioning and security
 
