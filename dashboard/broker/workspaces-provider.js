@@ -21,6 +21,10 @@ function ownerTag(subject) {
 
 function workspaceIdFrom(result) {
   const item = result?.PendingRequests?.[0];
+  const failure = result?.FailedRequests?.[0];
+  if (failure) {
+    throw new Error("AWS rejected the WorkSpaces request: " + (failure.ErrorCode || "unknown error") + (failure.ErrorMessage ? " — " + failure.ErrorMessage : ""));
+  }
   if (item?.ErrorCode) {
     throw new Error("AWS rejected the WorkSpaces request: " + item.ErrorCode);
   }
@@ -51,7 +55,11 @@ export function createWorkSpacesProvider({ client, env = process.env }) {
       region: required("AWS_REGION", env.AWS_REGION),
       directoryId: required("AWS_WORKSPACES_DIRECTORY_ID", env.AWS_WORKSPACES_DIRECTORY_ID),
       bundleId: required("AWS_WORKSPACES_BUNDLE_ID", env.AWS_WORKSPACES_BUNDLE_ID),
-      autoStopMinutes: Math.min(Math.max(Number(env.AWS_WORKSPACES_AUTOSTOP_MINUTES || 60), 60), 360)
+      autoStopMinutes: (() => {
+        const requested = Number(env.AWS_WORKSPACES_AUTOSTOP_MINUTES || 60);
+        const bounded = Number.isFinite(requested) ? Math.min(Math.max(requested, 60), 360) : 60;
+        return Math.round(bounded / 60) * 60;
+      })()
     };
   }
 
