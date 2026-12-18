@@ -118,7 +118,7 @@ async function provision(job) {
       ],
       CapAdd: ["NET_ADMIN"],
       NanoCpus: CPU_CORES * 1000000000,
-      Memory: RAM_GB * 1024 * 1024 * 1024,
+      Memory: (RAM_GB + 2) * 1024 * 1024 * 1024,
       RestartPolicy: { Name: "unless-stopped" },
       SecurityOpt: ["no-new-privileges:true"]
     },
