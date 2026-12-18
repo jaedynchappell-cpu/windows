@@ -43,6 +43,7 @@
     element.style.display = "block";
     element.tabIndex = 0;
     display.append(element);
+    display.addEventListener("click", () => element.focus());
 
     const mouse = new Guacamole.Mouse(element);
     mouse.onmousedown = mouse.onmouseup = mouse.onmousemove = (state) => client.sendMouseState(state);
@@ -74,6 +75,7 @@
           event.preventDefault();
           if (pressed) return;
           pressed = true;
+          if (key.setPointerCapture) key.setPointerCapture(event.pointerId);
           client.sendKeyEvent(true, keysym);
         };
         const up = (event) => {
