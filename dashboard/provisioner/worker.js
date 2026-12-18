@@ -150,7 +150,7 @@ async function claimJob() {
   try {
     await client.query("BEGIN");
     const result = await client.query(
-      "SELECT j.id AS job_id,j.machine_id,m.owner_subject,m.name FROM apex_provisioning_jobs j JOIN apex_machines m ON m.id=j.machine_id WHERE j.status='pending' AND m.deleted_at IS NULL ORDER BY j.created_at FOR UPDATE OF j SKIP LOCKED LIMIT 1"
+      "SELECT j.id AS job_id,j.machine_id,m.owner_subject,m.name FROM apex_provisioning_jobs j JOIN apex_machines m ON m.id=j.machine_id WHERE j.status='pending' AND m.deleted_at IS NULL ORDER BY j.created_at LIMIT 1 FOR UPDATE OF j SKIP LOCKED"
     );
     if (!result.rowCount) { await client.query("COMMIT"); return null; }
     const row = result.rows[0];
@@ -163,6 +163,13 @@ async function claimJob() {
   } finally {
     client.release();
   }
+}
+
+async function cleanupMachine(machineId) {
+  const suffix = machineId.replace(/-/g, "");
+  await docker("/containers/apex-windows-" + suffix + "?force=true&v=true", "DELETE").catch(() => {});
+  await docker("/volumes/apex-machine-" + suffix, "DELETE").catch(() => {});
+  await pool.query("UPDATE apex_machines SET container_name=NULL,credential_ciphertext=NULL,provider_ref=NULL WHERE id=$1", [machineId]).catch(() => {});
 }
 
 async function run() {
@@ -179,6 +186,7 @@ async function run() {
       console.log("Provisioned machine " + job.machine.id);
     } catch (error) {
       console.error("Provisioning failed for " + job.machine.id + ": " + error.message);
+      await cleanupMachine(job.machine.id);
       await pool.query("UPDATE apex_machines SET status='error' WHERE id=$1", [job.machine.id]).catch(() => {});
       await pool.query("UPDATE apex_provisioning_jobs SET status='failed',last_error=$2,updated_at=now() WHERE id=$1", [job.id, error.message.slice(0, 1000)]).catch(() => {});
     }
