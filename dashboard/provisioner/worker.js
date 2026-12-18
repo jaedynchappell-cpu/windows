@@ -63,7 +63,7 @@ async function ensureNetwork() {
     await docker("/networks/" + encodeURIComponent(NETWORK));
   } catch (error) {
     if (error.statusCode !== 404) throw error;
-    await docker("/networks/create", "POST", { Name: NETWORK, Driver: "bridge", Internal: true, Attachable: true, Labels: { "apex-cloud.managed": "true" } });
+    await docker("/networks/create", "POST", { Name: NETWORK, Driver: "bridge", Internal: false, Attachable: true, Labels: { "apex-cloud.managed": "true" } });
   }
 }
 
