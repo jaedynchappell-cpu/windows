@@ -8,7 +8,8 @@
       throw new TypeError("A connected stream surface, input sender, and ApexRemoteInput are required.");
     }
 
-    const mode = options.client === "xbox" ? "xbox" : "touch";
+    const requestedClient = options.client || new URLSearchParams(location.search).get("client");
+    const mode = requestedClient === "xbox" ? "xbox" : "touch";
     const shell = document.createElement("section");
     shell.className = "apex-remote-session";
     shell.dataset.client = mode;
