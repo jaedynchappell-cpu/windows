@@ -4,6 +4,43 @@ services:
   session-broker:
     environment:
       MACHINE_CREDENTIAL_KEY: ${MACHINE_CREDENTIAL_KEY:?Set MACHINE_CREDENTIAL_KEY in .env}
+      GUACAMOLE_JSON_SECRET: ${GUACAMOLE_JSON_SECRET:?Set GUACAMOLE_JSON_SECRET to a 32-character hex key}
+      GUACAMOLE_INTERNAL_URL: http://guacamole:8080/guac
+
+  dashboard:
+    environment:
+      GUACAMOLE_HOST: guacamole
+      GUACAMOLE_PORT: "8080"
+    depends_on:
+      guacamole:
+        condition: service_started
+
+  guacd:
+    image: guacamole/guacd:1.6.0
+    container_name: apex-guacd
+    expose:
+      - "4822"
+    networks:
+      - default
+      - apex-desktops
+    restart: unless-stopped
+
+  guacamole:
+    image: guacamole/guacamole:1.6.0
+    container_name: apex-guacamole
+    environment:
+      GUACD_HOSTNAME: guacd
+      GUACD_PORT: "4822"
+      WEBAPP_CONTEXT: guac
+      JSON_ENABLED: "true"
+      JSON_SECRET_KEY: ${GUACAMOLE_JSON_SECRET:?Set GUACAMOLE_JSON_SECRET to a 32-character hex key}
+    expose:
+      - "8080"
+    depends_on:
+      - guacd
+    networks:
+      - default
+    restart: unless-stopped
 
   provisioning-worker:
     build:
