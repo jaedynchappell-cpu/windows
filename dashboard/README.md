@@ -12,7 +12,7 @@ For browser-based access to the actual Windows desktop from a Chromebook, follow
 
 ## Install on Chromebook, tablet, or phone
 
-The dashboard includes a web app manifest, app icon, and a small service worker so supported browsers can offer an install option. Serve it over HTTPS (or `localhost` during development), then use the browser menu's **Install app** / **Add to Home Screen** action. The layout supports portrait and landscape, touch-sized controls, and attached keyboard/mouse input. The service worker caches only the dashboard shell; `/api/` responses and remote desktop traffic are never cached. Machine controls still require a separately secured backend and are not enabled by installing the web app.
+The dashboard includes a web app manifest, app icon, and a small service worker so supported browsers can offer an install option. Serve it over HTTPS (or `localhost` during development), then use the browser menu's **Install app** / **Add to Home Screen** action. The layout supports portrait and landscape, touch-sized controls, and attached keyboard/mouse input. The service worker caches only the dashboard shell; `/api/` and `/broker/` responses (including account and session data) and remote desktop traffic are never cached. Machine controls still require a separately secured backend and are not enabled by installing the web app.
 
 ## Secure accounts and remote sessions
 
