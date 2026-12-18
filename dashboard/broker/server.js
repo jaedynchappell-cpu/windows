@@ -225,7 +225,7 @@ async function reapExpiredSessions() {
   for (const session of result.rows) {
     try {
       await closeGuacamoleSession(session);
-      await pool.query("UPDATE apex_sessions SET guac_auth_ciphertext=NULL WHERE id=$1", [session.id]);
+      await pool.query("UPDATE apex_sessions SET guac_auth_ciphertext=NULL,state=CASE WHEN revoked_at IS NULL THEN 'expired' ELSE 'revoked' END WHERE id=$1", [session.id]);
     } catch (error) {
       console.warn("Could not close an expired remote stream:", error.message);
     }
