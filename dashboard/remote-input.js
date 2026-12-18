@@ -117,6 +117,11 @@
           emit({ type: "pointer", action, button, x: 0.5, y: 0.5, pointerType: "virtual" });
         }
       },
+      sendKey(key, code, action, modifiers = {}) {
+        if (typeof key === "string" && typeof code === "string" && ["down", "up"].includes(action)) {
+          emit({ type: "key", action, key, code, shift: Boolean(modifiers.shift), ctrl: false, alt: false, repeat: false });
+        }
+      },
       destroy() {
         observer?.disconnect();
         surface.removeEventListener("pointerdown", onPointerDown);
