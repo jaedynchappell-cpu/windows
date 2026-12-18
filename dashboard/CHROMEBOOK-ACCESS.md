@@ -21,11 +21,11 @@ This project can be accessed from a Chromebook using Chrome. The Chromebook is t
    The service name `dashboard` is the protected Apex Cloud web client on the Compose network. Do not route the public hostname to the Windows viewer, management API, session-broker database, or Docker socket.
 5. Do not create public routes for ports 3389 or 8787. Do not open those ports in the server firewall.
 
-Cloudflare Tunnel makes an outbound connection from the server, so you do not need to expose an inbound port on the cloud server. Cloudflare Access is essential: a tunnel hostname without an Access application/policy can make the desktop viewer reachable by anyone who knows or discovers the URL.
+Cloudflare Tunnel makes an outbound connection from the server, so you do not need to expose an inbound port on the cloud server. Cloudflare Access protects the dashboard edge; OIDC sign-in separately authenticates each Apex Cloud account. Keep both protections enabled.
 
 ## 2. Start the stack
 
-On the Linux cloud server, create `.env` from `.env.example`, set a unique `DASHBOARD_API_TOKEN`, set the correct `DOCKER_GID`, and add:
+On the Linux cloud server, create `.env` from `.env.example`. Set a unique `DASHBOARD_API_TOKEN`, the correct `DOCKER_GID`, a random hex `BROKER_DB_PASSWORD`, and all OIDC values (`OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL`, `OIDC_AUTHORIZATION_ENDPOINT`, `OIDC_TOKEN_ENDPOINT`, `OIDC_CLIENT_ID`, and `OIDC_REDIRECT_URI`). Register the dashboard as a public OIDC SPA using Authorization Code + PKCE, with the exact dashboard URL as its allowed callback. The identity provider must issue JWT access tokens for the configured API audience. Also add:
 
 ```dotenv
 CLOUDFLARE_TUNNEL_TOKEN=paste-your-secret-tunnel-token-here
