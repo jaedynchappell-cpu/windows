@@ -69,6 +69,38 @@ test("create uses the mapped directory username and auto-stop", async () => {
   assert.equal(result.state, "PENDING");
 });
 
+test("create surfaces AWS failed requests instead of hiding the cause", async () => {
+  const client = fakeClient(() => ({
+    FailedRequests: [{ ErrorCode: "InvalidParameterValues", ErrorMessage: "Directory user is not valid" }]
+  }));
+  const provider = createWorkSpacesProvider({ client, env });
+  await assert.rejects(
+    provider.createForLinkedIdentity({
+      oidcSubject: "user-1",
+      directoryUserName: "apex-user-1",
+      requestId: "req-1"
+    }),
+    /InvalidParameterValues/
+  );
+});
+
+test("auto-stop timeout is rounded to an AWS-supported 60-minute interval", async () => {
+  const client = fakeClient((command) => {
+    const item = command.input.Workspaces[0];
+    assert.equal(item.WorkspaceProperties.RunningModeAutoStopTimeoutInMinutes, 120);
+    return { PendingRequests: [{ WorkspaceId: "ws-123" }] };
+  });
+  const provider = createWorkSpacesProvider({
+    client,
+    env: { ...env, AWS_WORKSPACES_AUTOSTOP_MINUTES: "95" }
+  });
+  await provider.createForLinkedIdentity({
+    oidcSubject: "user-1",
+    directoryUserName: "apex-user-1",
+    requestId: "req-1"
+  });
+});
+
 test("describe returns a safe desktop status", async () => {
   const client = fakeClient((command) => {
     assert.ok(command instanceof DescribeWorkspacesCommand);
