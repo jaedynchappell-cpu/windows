@@ -29,8 +29,8 @@ function send(res, status, body, type = "text/plain; charset=utf-8") {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
-  if (url.pathname.startsWith("/broker/")) {
-    const brokerPath = url.pathname.slice("/broker".length) || "/";
+  if (url.pathname.startsWith("/broker/") || url.pathname === "/billing/webhook") {
+    const brokerPath = url.pathname === "/billing/webhook" ? url.pathname : (url.pathname.slice("/broker".length) || "/");
     const proxy = http.request({
       hostname: BROKER_HOST,
       port: BROKER_PORT,
