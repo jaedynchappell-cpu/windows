@@ -49,17 +49,17 @@
     <header class="top"><div><div class="eyebrow">WORKSPACE / OVERVIEW</div><h1>Your computers</h1></div><div class="avatar" aria-label="Guest profile">G</div></header>
     <section class="welcome"><div><h2>Your Windows workspace, simplified.</h2><p>Manage your virtual machines from one clean control center.</p></div><div class="welcome-tag">✦ &nbsp; LOCAL + CLOUD READY</div></section>
     <section class="grid" aria-label="Resource overview">
-      <article class="card"><div class="metric-head">Machines <span class="metric-icon">▣</span></div><div class="metric-value">1</div><div class="metric-note">Example machine profile</div></article>
+      <article class="card"><div class="metric-head">Account machines <span class="metric-icon">▣</span></div><div class="metric-value">—</div><div class="metric-note">Sign in to load your machines</div></article>
       <article class="card"><div class="metric-head">CPU allocation <span class="metric-icon">⌁</span></div><div class="metric-value" id="cpuMetric">8 cores</div><div class="metric-note">Requested configuration</div></article>
       <article class="card"><div class="metric-head">Memory <span class="metric-icon">▤</span></div><div class="metric-value" id="ramMetric">32 GB</div><div class="metric-note">Requested configuration</div></article>
       <article class="card"><div class="metric-head">Storage <span class="metric-icon">▱</span></div><div class="metric-value" id="diskMetric">128 GB</div><div class="metric-note">Virtual disk target</div></article>
     </section>
     <div class="columns">
       <section class="card" id="machines">
-        <div class="section-head"><h3>My machines</h3><span class="sub">1 profile · 8 vCPU / 32 GB RAM</span></div>
-        <div class="machine"><div class="machine-icon">▣</div><div class="machine-info"><strong>Windows 11</strong><small>Default virtual machine · Persistent storage</small></div><span class="status"><i class="dot"></i> Not connected</span></div>
+        <div class="section-head"><h3>Legacy local VM preview</h3><span class="sub">Not assigned to an account</span></div>
+        <div class="machine"><div class="machine-icon">▣</div><div class="machine-info"><strong>Local Windows 11 test VM</strong><small>Single-host example · Not a multi-user session</small></div><span class="status"><i class="dot"></i> Not connected</span></div>
         <div class="actions"><button class="btn btn-primary" type="button" disabled title="Machine controls will be enabled after the secure backend is added">Start machine · Coming soon</button><button class="btn btn-secondary" type="button" disabled>Connect</button></div>
-        <div class="notice"><strong>Safe preview:</strong> These machine controls are intentionally inactive until the host is deployed and connected. The resource sliders are a local preview; changing them does not resize a running VM.</div>
+        <div class="notice"><strong>Safe preview:</strong> These legacy controls are inactive and are not connected to your account machines. The public dashboard does not expose the Docker-backed admin API. Resource sliders are preview-only.</div>
       </section>
       <section class="card" id="settings">
         <div class="section-head"><h3>Machine configuration</h3><span class="sub">Preview</span></div>
