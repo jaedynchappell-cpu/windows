@@ -225,7 +225,6 @@ async function reapExpiredSessions() {
     try {
       await closeGuacamoleSession(session);
       if (session.provider === "aws-workspaces" && session.provider_ref && process.env.AWS_WORKSPACES_ENABLED === "true") {
-        const aws = createWorkSpacesProvider({ env: process.env });
         await stopAwsWorkspaceIfIdle(session.machine_id, session.provider_ref, session.id);
       }
       await pool.query("UPDATE apex_sessions SET guac_auth_ciphertext=NULL,state=CASE WHEN revoked_at IS NULL THEN 'expired' ELSE 'revoked' END WHERE id=$1", [session.id]);
