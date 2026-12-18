@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js"
+    "check": "node --check server.js && node --check ../workspaces/provider.js && node --test ../workspaces/provider.test.js"
   },
   "dependencies": {
+    "@aws-sdk/client-workspaces": "3.883.0",
     "jose": "6.1.0",
     "pg": "8.16.3"
   }
