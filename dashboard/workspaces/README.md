@@ -41,7 +41,7 @@ Run the AWS worker using the optional Compose profile:
 docker compose -f compose.yml -f compose.aws-workspaces.yml --profile aws-workspaces up -d --build
 ```
 
-The AWS worker must run with an IAM workload role. The AWS role must allow only the WorkSpaces operations and directory/bundle resources required by this service. The actual AWS API permissions should be reviewed against the actions used by the provider and worker before enabling provisioning.
+The AWS worker must run with an IAM workload role. Both the broker and AWS worker must receive a workload IAM role through the hosting platform (for example, an ECS task role or an EC2 instance profile). The role must allow only the WorkSpaces operations and directory/bundle resources required by this service. The actual AWS API permissions should be reviewed against the actions used by the provider and worker before enabling provisioning.
 
 ## Directory identity mapping
 
