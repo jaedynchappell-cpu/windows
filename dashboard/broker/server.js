@@ -132,7 +132,7 @@ async function handle(req, res) {
     return;
   }
   if (req.method === "GET" && url.pathname === "/config") {
-    send(res, 200, { issuer: ISSUER, authorizationEndpoint: AUTHORIZATION_ENDPOINT, tokenEndpoint: TOKEN_ENDPOINT, clientId: CLIENT_ID, redirectUri: REDIRECT_URI || null, scope: OIDC_SCOPE });
+    send(res, 200, { issuer: ISSUER, authorizationEndpoint: AUTHORIZATION_ENDPOINT, tokenEndpoint: TOKEN_ENDPOINT, clientId: CLIENT_ID, audience: AUDIENCE, redirectUri: REDIRECT_URI || null, scope: OIDC_SCOPE });
     return;
   }
   if (!url.pathname.startsWith("/v1/")) { send(res, 404, { error: "Not found" }); return; }
