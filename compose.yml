@@ -62,6 +62,7 @@ services:
       POSTGRES_PASSWORD: ${BROKER_DB_PASSWORD:?Set BROKER_DB_PASSWORD in .env}
     volumes:
       - ./dashboard/broker/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+      - ./dashboard/broker/provision-machine.sql:/opt/apex/provision-machine.sql:ro
       - apex-broker-db:/var/lib/postgresql/data
     networks:
       - default
