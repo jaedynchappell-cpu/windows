@@ -32,7 +32,7 @@
     <button class="apex-upgrade" id="apexBrokerUpgrade" type="button" hidden>Upgrade to Paid</button>
     <button class="apex-login" id="apexBrokerCreate" type="button" hidden>Create Windows PC</button>
     <div id="apexBrokerMachines" class="apex-machine-list"></div>
-    <div class="apex-session-note">Remote desktop streaming is not enabled yet. The broker can create and revoke owner-scoped sessions, but no shared desktop stream is exposed until the isolated streaming adapter is installed.</div>
+    <div class="apex-session-note">Each account gets its own Windows VM and private RDP route. Browser streaming uses the private Guacamole gateway when the cloud-host profile and secrets are configured.</div>
   `;
   const welcome = root.querySelector(".welcome");
   welcome ? welcome.insertAdjacentElement("afterend", panel) : root.prepend(panel);
