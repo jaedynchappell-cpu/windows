@@ -21,7 +21,7 @@ services:
     expose:
       - "4822"
     networks:
-      - default
+      - apex-guac-control
     restart: unless-stopped
 
   guacamole:
@@ -39,6 +39,7 @@ services:
       - guacd
     networks:
       - default
+      - apex-guac-control
     restart: unless-stopped
 
   provisioning-worker:
@@ -67,3 +68,10 @@ services:
     networks:
       - default
     restart: unless-stopped
+
+networks:
+  apex-guac-control:
+    name: apex-guac-control
+    driver: bridge
+    internal: true
+    attachable: true
