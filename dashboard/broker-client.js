@@ -175,8 +175,26 @@
       data.machines.forEach(addMachine);
     }
     const maximum = account.limits && account.limits.machines;
-    createButton.disabled = maximum !== null && maximum !== undefined && data.machines.length >= maximum;
+    const activeMachines = data.machines.filter((machine) => !["disabled", "error"].includes(machine.status)).length;
+    createButton.disabled = maximum !== null && maximum !== undefined && activeMachines >= maximum;
     createButton.textContent = createButton.disabled ? "Machine limit reached" : "Create Windows PC";
+  }
+  async function waitForMachine(machineId) {
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10000));
+      if (!accessToken) return;
+      try {
+        const data = await broker("/v1/machines");
+        const machine = data.machines.find((item) => item.id === machineId);
+        if (!machine) return;
+        if (machine.status !== "provisioning") {
+          await loadAccount();
+          status(machine.status === "ready" ? "Your Windows PC is ready. Select Connect to open it." : "Windows PC setup failed on the cloud host. You can try creating another one.", machine.status === "ready" ? "good" : "bad");
+          return;
+        }
+      } catch { return; }
+    }
+    status("Windows is still installing. Refresh the dashboard later to check its status.", "");
   }
   createButton.addEventListener("click", async () => {
     if (busy || !accessToken) return;
@@ -191,6 +209,7 @@
       });
       status("Windows PC queued. Its dedicated VM will appear as ready after the cloud host finishes installation.", "good");
       await loadAccount();
+      void waitForMachine(result.machine.id);
     } catch (error) {
       status(error.message, "bad");
       createButton.disabled = false;
