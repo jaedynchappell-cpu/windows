@@ -28,6 +28,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check dashboard/broker/server.js
+          node --check dashboard/broker/billing.js
           node --check dashboard/web-server.js
           node --check dashboard/broker-client.js
           node --check dashboard/remote-input.js
