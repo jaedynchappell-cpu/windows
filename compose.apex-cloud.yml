@@ -1,6 +1,10 @@
 # Optional per-account Windows VM provisioning profile.
 # Requires a Linux cloud host with KVM, Docker Engine, and sufficient resources.
 services:
+  session-broker:
+    environment:
+      MACHINE_CREDENTIAL_KEY: ${MACHINE_CREDENTIAL_KEY:?Set MACHINE_CREDENTIAL_KEY in .env}
+
   provisioning-worker:
     build:
       context: .
@@ -21,7 +25,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
-      broker-db:
+      session-broker:
         condition: service_healthy
     networks:
       - default
@@ -31,5 +35,5 @@ networks:
   apex-desktops:
     name: apex-desktops
     driver: bridge
-    internal: true
+    internal: false
     attachable: true
