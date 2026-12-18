@@ -92,6 +92,32 @@ function safeMachine(row) {
 async function handle(req, res) {
   if (!rateLimit(req, res)) return;
   const url = new URL(req.url, "http://localhost");
+  if (req.method === "POST" && url.pathname === "/oauth/token") {
+    const contentType = req.headers["content-type"] || "";
+    if (!contentType.startsWith("application/x-www-form-urlencoded")) { send(res, 415, { error: "Form-encoded token request required" }); return; }
+    let raw = "";
+    for await (const chunk of req) {
+      raw += chunk;
+      if (Buffer.byteLength(raw) > 8192) { send(res, 413, { error: "Token request too large" }); return; }
+    }
+    const form = new URLSearchParams(raw);
+    if (form.get("grant_type") !== "authorization_code" || form.get("client_id") !== CLIENT_ID || !form.get("code") || !form.get("code_verifier")) {
+      send(res, 400, { error: "Invalid authorization-code exchange" }); return;
+    }
+    try {
+      const upstream = await fetch(TOKEN_ENDPOINT, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", "accept": "application/json" },
+        body: raw,
+        signal: AbortSignal.timeout(10000)
+      });
+      const data = await upstream.json().catch(() => ({}));
+      send(res, upstream.status, data);
+    } catch {
+      send(res, 502, { error: "Identity provider token endpoint unavailable" });
+    }
+    return;
+  }
   if (req.method === "GET" && url.pathname === "/health") {
     try { await pool.query("SELECT 1"); send(res, 200, { ok: true, service: "apex-cloud-session-broker" }); }
     catch { send(res, 503, { ok: false, service: "apex-cloud-session-broker" }); }
