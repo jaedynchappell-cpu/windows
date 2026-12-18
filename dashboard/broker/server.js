@@ -205,17 +205,23 @@ async function closeGuacamoleSession(session) {
   const removals = Object.entries(active)
     .filter(([, connection]) => connection?.connectionIdentifier === session.guac_connection_id)
     .map(([identifier]) => ({ op: "remove", path: "/" + identifier.replace(/~/g, "~0").split("/").join("~1") }));
-  if (!removals.length) return;
-  const response = await fetch(
-    base + "/api/session/data/" + encodeURIComponent(session.guac_data_source) + "/activeConnections?token=" + encodeURIComponent(token),
-    {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(removals),
-      signal: AbortSignal.timeout(10000)
-    }
-  );
-  if (!response.ok) throw new Error("Could not close the active streaming session");
+  if (removals.length) {
+    const response = await fetch(
+      base + "/api/session/data/" + encodeURIComponent(session.guac_data_source) + "/activeConnections?token=" + encodeURIComponent(token),
+      {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(removals),
+        signal: AbortSignal.timeout(10000)
+      }
+    );
+    if (!response.ok) throw new Error("Could not close the active streaming session");
+  }
+  const tokenResponse = await fetch(base + "/api/tokens/" + encodeURIComponent(token), {
+    method: "DELETE",
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!tokenResponse.ok && tokenResponse.status !== 404) throw new Error("Could not invalidate the remote desktop access token");
 }
 
 async function reapExpiredSessions() {
