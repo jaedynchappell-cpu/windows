@@ -4,6 +4,7 @@ WORKDIR /app
 COPY dashboard/broker/package.json ./package.json
 RUN npm install --omit=dev --no-audit --no-fund
 COPY dashboard/broker/server.js ./server.js
+COPY dashboard/broker/billing.js ./billing.js
 USER 1000:1000
 EXPOSE 8788
 CMD ["node", "server.js"]
