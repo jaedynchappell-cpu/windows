@@ -206,16 +206,27 @@ async function closeGuacamoleSession(session) {
   if (!response.ok && response.status !== 404) throw new Error("Could not invalidate the remote desktop access token");
 }
 
+async function stopAwsWorkspaceIfIdle(machineId, workspaceId, sessionId) {
+  const active = await pool.query(
+    "SELECT 1 FROM apex_sessions WHERE machine_id=$1 AND id<>$2 AND state='active' AND revoked_at IS NULL AND expires_at>now() LIMIT 1",
+    [machineId, sessionId]
+  );
+  if (!active.rowCount) {
+    const aws = createWorkSpacesProvider({ env: process.env });
+    await aws.stop(workspaceId);
+  }
+}
+
 async function reapExpiredSessions() {
   const result = await pool.query(
-    "SELECT s.id,s.guac_auth_ciphertext,m.provider,m.provider_ref FROM apex_sessions s JOIN apex_machines m ON m.id=s.machine_id AND m.owner_subject=s.owner_subject WHERE (s.guac_auth_ciphertext IS NOT NULL OR (m.provider='aws-workspaces' AND s.state='active')) AND (s.expires_at <= now() OR s.revoked_at IS NOT NULL) ORDER BY s.expires_at LIMIT 50"
+    "SELECT s.id,s.guac_auth_ciphertext,m.id AS machine_id,m.provider,m.provider_ref FROM apex_sessions s JOIN apex_machines m ON m.id=s.machine_id AND m.owner_subject=s.owner_subject WHERE (s.guac_auth_ciphertext IS NOT NULL OR (m.provider='aws-workspaces' AND s.state='active')) AND (s.expires_at <= now() OR s.revoked_at IS NOT NULL) ORDER BY s.expires_at LIMIT 50"
   );
   for (const session of result.rows) {
     try {
       await closeGuacamoleSession(session);
       if (session.provider === "aws-workspaces" && session.provider_ref && process.env.AWS_WORKSPACES_ENABLED === "true") {
         const aws = createWorkSpacesProvider({ env: process.env });
-        await aws.stop(session.provider_ref);
+        await stopAwsWorkspaceIfIdle(session.machine_id, session.provider_ref, session.id);
       }
       await pool.query("UPDATE apex_sessions SET guac_auth_ciphertext=NULL,state=CASE WHEN revoked_at IS NULL THEN 'expired' ELSE 'revoked' END WHERE id=$1", [session.id]);
     } catch (error) {
@@ -418,7 +429,7 @@ async function handle(req, res) {
 
     if (match && !match[2] && req.method === "DELETE") {
       const current = await client.query(
-        "SELECT s.id,s.guac_auth_ciphertext,m.provider,m.provider_ref FROM apex_sessions s JOIN apex_machines m ON m.id=s.machine_id AND m.owner_subject=s.owner_subject WHERE s.id=$1 AND s.owner_subject=$2 AND s.revoked_at IS NULL",
+        "SELECT s.id,s.guac_auth_ciphertext,m.id AS machine_id,m.provider,m.provider_ref FROM apex_sessions s JOIN apex_machines m ON m.id=s.machine_id AND m.owner_subject=s.owner_subject WHERE s.id=$1 AND s.owner_subject=$2 AND s.revoked_at IS NULL",
         [match[1], identity.subject]
       );
       if (!current.rowCount) { send(res, 404, { error: "Session not found or already revoked" }); return; }
@@ -435,7 +446,7 @@ async function handle(req, res) {
         await client.query("UPDATE apex_sessions SET guac_auth_ciphertext=NULL WHERE id=$1", [match[1]]);
         if (current.rows[0].provider === "aws-workspaces" && current.rows[0].provider_ref) {
           const aws = createWorkSpacesProvider({ env: process.env });
-          await aws.stop(current.rows[0].provider_ref);
+          await stopAwsWorkspaceIfIdle(current.rows[0].machine_id, current.rows[0].provider_ref, match[1]);
         }
       } catch (error) {
         console.warn("Remote stream revocation or WorkSpace stop will be retried:", error.message);
