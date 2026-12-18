@@ -110,13 +110,9 @@ services:
     environment:
       PORT: "8080"
       STATIC_ROOT: /app
-      API_HOST: dashboard-api
-      API_PORT: "8787"
       BROKER_HOST: session-broker
       BROKER_PORT: "8788"
-      OIDC_ISSUER_ORIGIN: ${OIDC_ISSUER_ORIGIN:-}
     depends_on:
-      - dashboard-api
       - session-broker
     ports:
       - "127.0.0.1:8080:8080"
