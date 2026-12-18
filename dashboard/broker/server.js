@@ -203,7 +203,7 @@ async function closeGuacamoleSession(session) {
   if (!activeResponse.ok) throw new Error("Could not inspect active streaming sessions");
   const active = await activeResponse.json().catch(() => ({}));
   const removals = Object.entries(active)
-    .filter(([, connection]) => connection?.connectionIdentifier === session.guac_connection_id && connection?.username === session.owner_subject)
+    .filter(([, connection]) => connection?.connectionIdentifier === session.guac_connection_id)
     .map(([identifier]) => ({ op: "remove", path: "/" + identifier.replace(/~/g, "~0").replace(/\\//g, "~1") }));
   if (!removals.length) return;
   const response = await fetch(
