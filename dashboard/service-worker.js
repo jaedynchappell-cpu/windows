@@ -4,7 +4,10 @@ const CACHE_NAME = "apex-cloud-shell-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
-  "/connection.js",
+  "/app.js",
+  "/broker-client.js",
+  "/remote-input.js",
+  "/remote-session.js",
   "/manifest.webmanifest",
   "/apex-icon.svg"
 ];
