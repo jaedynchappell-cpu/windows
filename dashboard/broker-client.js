@@ -101,7 +101,23 @@
           body: JSON.stringify({ machineId: machine.id })
         });
         status("Secure session " + result.session.id + " created. It expires at " + new Date(result.session.expiresAt).toLocaleTimeString() + ". Streaming is waiting for the isolated desktop adapter.", "");
-        create.textContent = "Session created";
+        create.textContent = "Session pending";
+        const revoke = document.createElement("button");
+        revoke.className = "apex-logout";
+        revoke.type = "button";
+        revoke.textContent = "Revoke session";
+        revoke.addEventListener("click", async () => {
+          revoke.disabled = true;
+          try {
+            await broker("/v1/sessions/" + encodeURIComponent(result.session.id), { method: "DELETE" });
+            status("Session revoked. Its credential can no longer be used.", "good");
+            revoke.textContent = "Revoked";
+          } catch (error) {
+            status(error.message, "bad");
+            revoke.disabled = false;
+          }
+        });
+        row.append(revoke);
       } catch (error) {
         status(error.message, "bad");
         create.disabled = false;
