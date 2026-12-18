@@ -32,7 +32,7 @@
     <button class="apex-upgrade" id="apexBrokerUpgrade" type="button" hidden>Upgrade to Paid</button>
     <button class="apex-login" id="apexBrokerCreate" type="button" hidden>Create Windows PC</button>
     <div id="apexBrokerMachines" class="apex-machine-list"></div>
-    <div class="apex-session-note">Each account gets its own Windows VM and private RDP route. Browser streaming uses the private Guacamole gateway when the cloud-host profile and secrets are configured.</div>
+    <div class="apex-session-note">Each account gets its own Windows VM and private RDP route. KVM desktops use the private Guacamole gateway; AWS desktops open AWS WorkSpaces Web Access in a new tab.</div>
   `;
   const welcome = root.querySelector(".welcome");
   welcome ? welcome.insertAdjacentElement("afterend", panel) : root.prepend(panel);
