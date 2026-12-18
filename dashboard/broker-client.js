@@ -9,7 +9,7 @@
     .apex-account{margin:0 0 22px;padding:20px;background:#fff;border:1px solid #e8ecf3;border-radius:16px;box-shadow:0 12px 36px rgba(29,45,78,.05)}
     .apex-account-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
     .apex-account h3{margin:0;font-size:16px}.apex-account p{color:#778198;font-size:12px;margin:5px 0 14px}
-    .apex-account button{border:0;border-radius:9px;padding:11px 14px;font:700 12px inherit;cursor:pointer;min-height:44px}
+    .apex-account button{border:0;border-radius:9px;padding:11px 14px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;min-height:44px}
     .apex-login{background:#2864e8;color:#fff}.apex-logout,.apex-revoke{background:#eef2f8;color:#4f5b70}
     .apex-broker-message{margin-top:12px;padding:10px 12px;border-radius:9px;background:#f3f5f9;color:#657086;font-size:12px}
     .apex-broker-message[data-kind=bad]{background:#fff0ee;color:#a23a31}
