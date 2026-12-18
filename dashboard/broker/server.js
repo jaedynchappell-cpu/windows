@@ -71,7 +71,7 @@ async function authenticate(req) {
       algorithms: ["RS256", "ES256"]
     });
     if (typeof payload.sub !== "string" || payload.sub.length < 1 || payload.sub.length > 255) return null;
-    return { subject: payload.sub, email: typeof payload.email === "string" ? payload.email.slice(0, 320) : null };
+    return { subject: payload.sub, email: payload.email_verified === true && typeof payload.email === "string" ? payload.email.slice(0, 320) : null };
   } catch {
     return null;
   }
@@ -194,12 +194,12 @@ async function handle(req, res) {
     const match = url.pathname.match(/^\/v1\/sessions\/([0-9a-f-]{36})(\/stream)?$/i);
     if (match && !match[2] && req.method === "GET") {
       const result = await client.query(
-        "SELECT id, machine_id, state, created_at, expires_at, revoked_at FROM apex_sessions WHERE id = $1 AND owner_subject = $2",
+        "SELECT id, machine_id, CASE WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN expires_at <= now() THEN 'expired' ELSE state END AS state, created_at, expires_at, revoked_at FROM apex_sessions WHERE id = $1 AND owner_subject = $2",
         [match[1], identity.subject]
       );
       if (!result.rowCount) { send(res, 404, { error: "Session not found" }); return; }
       const session = result.rows[0];
-      send(res, 200, { session: { id: session.id, machineId: session.machine_id, state: session.revoked_at ? "revoked" : session.state, createdAt: session.created_at, expiresAt: session.expires_at } });
+      send(res, 200, { session: { id: session.id, machineId: session.machine_id, state: session.state, createdAt: session.created_at, expiresAt: session.expires_at } });
       return;
     }
 
