@@ -208,7 +208,7 @@ async function closeGuacamoleSession(session) {
 
 async function reapExpiredSessions() {
   const result = await pool.query(
-    "SELECT s.id,s.guac_auth_ciphertext,m.provider,m.provider_ref FROM apex_sessions s JOIN apex_machines m ON m.id=s.machine_id AND m.owner_subject=s.owner_subject WHERE (s.guac_auth_ciphertext IS NOT NULL OR m.provider='aws-workspaces') AND (s.expires_at <= now() OR s.revoked_at IS NOT NULL) ORDER BY s.expires_at LIMIT 50"
+    "SELECT s.id,s.guac_auth_ciphertext,m.provider,m.provider_ref FROM apex_sessions s JOIN apex_machines m ON m.id=s.machine_id AND m.owner_subject=s.owner_subject WHERE (s.guac_auth_ciphertext IS NOT NULL OR (m.provider='aws-workspaces' AND s.state='active')) AND (s.expires_at <= now() OR s.revoked_at IS NOT NULL) ORDER BY s.expires_at LIMIT 50"
   );
   for (const session of result.rows) {
     try {
