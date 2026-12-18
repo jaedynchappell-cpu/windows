@@ -47,22 +47,49 @@
       controls.append(control);
     }
 
-    const keyboard = document.createElement("input");
-    keyboard.className = "apex-remote-text-input";
-    keyboard.type = "text";
-    keyboard.autocomplete = "off";
-    keyboard.autocapitalize = "off";
-    keyboard.spellcheck = false;
-    keyboard.placeholder = "Type here to send text to Windows…";
-    keyboard.setAttribute("aria-label", "Send text to remote Windows desktop");
-    keyboard.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter") return;
-      bridge.sendText(keyboard.value);
-      keyboard.value = "";
-      event.preventDefault();
+    const keyboardToggle = document.createElement("button");
+    keyboardToggle.type = "button";
+    keyboardToggle.className = "apex-remote-keyboard-toggle";
+    keyboardToggle.textContent = "Show on-screen keyboard";
+    keyboardToggle.setAttribute("aria-expanded", "false");
+    const keyboard = document.createElement("div");
+    keyboard.className = "apex-remote-keyboard";
+    keyboard.hidden = true;
+    const keyRows = [
+      [["1","Digit1"],["2","Digit2"],["3","Digit3"],["4","Digit4"],["5","Digit5"],["6","Digit6"],["7","Digit7"],["8","Digit8"],["9","Digit9"],["0","Digit0"]],
+      [..."qwertyuiop"].map((key) => [key,"Key"+key.toUpperCase()]),
+      [..."asdfghjkl"].map((key) => [key,"Key"+key.toUpperCase()]),
+      [["Shift","ShiftLeft"], ...[..."zxcvbnm"].map((key) => [key,"Key"+key.toUpperCase()]), ["Backspace","Backspace"]],
+      [["Enter","Enter"],["Space","Space"]]
+    ];
+    for (const rowData of keyRows) {
+      const row = document.createElement("div");
+      row.className = "apex-key-row";
+      for (const [label, code] of rowData) {
+        const key = document.createElement("button");
+        key.type = "button";
+        key.className = label.length > 1 ? "apex-key wide" : "apex-key";
+        key.textContent = label === "Space" ? "Space" : label;
+        const value = label === "Space" ? " " : label.length === 1 ? label : label;
+        key.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          bridge.sendKey(value, code, "down");
+        });
+        const release = () => bridge.sendKey(value, code, "up");
+        key.addEventListener("pointerup", release);
+        key.addEventListener("pointercancel", release);
+        key.addEventListener("lostpointercapture", release);
+        row.append(key);
+      }
+      keyboard.append(row);
+    }
+    keyboardToggle.addEventListener("click", () => {
+      keyboard.hidden = !keyboard.hidden;
+      keyboardToggle.setAttribute("aria-expanded", String(!keyboard.hidden));
+      keyboardToggle.textContent = keyboard.hidden ? "Show on-screen keyboard" : "Hide on-screen keyboard";
     });
 
-    shell.append(toolbar, viewport, controls, keyboard);
+    shell.append(toolbar, viewport, controls, keyboardToggle, keyboard);
     container.replaceChildren(shell);
     viewport.append(surface);
 
@@ -72,15 +99,20 @@
       .apex-remote-session{display:grid;gap:10px;width:100%;min-height:0}
       .apex-remote-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
       .apex-remote-hint{font-size:12px;color:#667188}
-      .apex-remote-session button{min-height:44px;padding:10px 14px;border:0;border-radius:9px;background:#2864e8;color:#fff;font-weight:700;cursor:pointer}
+      .apex-remote-session button{min-height:44px;padding:10px 14px;border:0;border-radius:9px;background:#2864e8;color:#fff;font-weight:700;cursor:pointer;touch-action:manipulation}
       .apex-remote-viewport{position:relative;width:100%;min-height:240px;aspect-ratio:16/9;background:#101827;border-radius:12px;overflow:hidden;touch-action:none}
       .apex-remote-viewport>*{width:100%;height:100%;object-fit:contain;display:block}
       .apex-remote-viewport:focus-within{outline:2px solid #2864e8;outline-offset:2px}
       .apex-remote-touch-controls{display:flex;gap:8px;flex-wrap:wrap}
-      .apex-remote-text-input{width:100%;min-height:44px;padding:10px 12px;border:1px solid #dfe5ef;border-radius:9px;font:inherit}
+      .apex-remote-keyboard-toggle{justify-self:start}
+      .apex-remote-keyboard{display:grid;gap:6px;padding:10px;background:#e9edf5;border-radius:12px;touch-action:manipulation}
+      .apex-key-row{display:flex;justify-content:center;gap:5px}
+      .apex-key-row .apex-key{flex:1;min-width:0;max-width:72px;min-height:44px;padding:8px 5px;background:#fff;color:#263248;border:1px solid #d5dce8;box-shadow:0 2px 0 #c7cfdd}
+      .apex-key-row .apex-key.wide{max-width:110px}
       .apex-remote-session[data-client=xbox] .apex-remote-touch-controls,
-      .apex-remote-session[data-client=xbox] .apex-remote-text-input{display:none}
-      @media(max-width:700px){.apex-remote-viewport{aspect-ratio:4/3;min-height:220px}.apex-remote-toolbar button{width:100%}}
+      .apex-remote-session[data-client=xbox] .apex-remote-keyboard-toggle,
+      .apex-remote-session[data-client=xbox] .apex-remote-keyboard{display:none}
+      @media(max-width:700px){.apex-remote-viewport{aspect-ratio:4/3;min-height:220px}.apex-remote-toolbar button{width:100%}.apex-key-row{gap:3px}.apex-key-row .apex-key{font-size:12px;padding:7px 2px}}
       @media(orientation:portrait) and (max-width:900px){.apex-remote-viewport{aspect-ratio:3/4}}
     `;
     shell.append(style);
