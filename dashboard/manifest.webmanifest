@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Apex Cloud",
+  "short_name": "Apex Cloud",
+  "description": "Access and manage your Apex Cloud Windows workspace.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f7fb",
+  "theme_color": "#f5f7fb",
+  "icons": [
+    {
+      "src": "/apex-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
