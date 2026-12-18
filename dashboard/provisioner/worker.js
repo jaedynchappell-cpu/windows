@@ -29,11 +29,11 @@ function randomPassword() {
   return crypto.randomBytes(30).toString("base64url") + "aA9!";
 }
 
-function docker(path, method = "GET", body) {
+function docker(path, method = "GET", body, timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
     const req = http.request({
-      socketPath: SOCKET, path: "/v1.43" + path, method, timeout: 15000,
+      socketPath: SOCKET, path: "/v1.43" + path, method, timeout: timeoutMs,
       headers: payload ? { "content-type": "application/json", "content-length": payload.length } : {}
     }, (res) => {
       let raw = "";
@@ -89,6 +89,11 @@ async function provision(job) {
   const containerName = "apex-windows-" + suffix;
   const volumeName = "apex-machine-" + suffix;
   const password = randomPassword();
+  const slash = IMAGE.lastIndexOf("/");
+  const colon = IMAGE.lastIndexOf(":");
+  const imageName = colon > slash ? IMAGE.slice(0, colon) : IMAGE;
+  const imageTag = colon > slash ? IMAGE.slice(colon + 1) : "latest";
+  await docker("/images/create?fromImage=" + encodeURIComponent(imageName) + "&tag=" + encodeURIComponent(imageTag), "POST", undefined, 20 * 60 * 1000);
 
   await docker("/volumes/create", "POST", { Name: volumeName, Labels: { "apex-cloud.machine-id": machine.id, "apex-cloud.owner": crypto.createHash("sha256").update(machine.owner_subject).digest("hex") } }).catch((error) => {
     if (error.statusCode !== 409) throw error;
