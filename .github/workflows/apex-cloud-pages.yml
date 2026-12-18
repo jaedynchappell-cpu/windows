@@ -2,7 +2,7 @@ name: Deploy Apex Cloud landing page
 
 on:
   push:
-    branches: [main]
+    branches: [master]
     paths:
       - "site/**"
       - ".github/workflows/apex-cloud-pages.yml"
