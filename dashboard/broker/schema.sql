@@ -3,6 +3,8 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE TABLE IF NOT EXISTS apex_users (
   oidc_subject varchar(255) PRIMARY KEY,
   email varchar(320),
+  plan varchar(16) NOT NULL DEFAULT 'free' CHECK (plan IN ('free', 'paid')),
+  is_owner boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   last_seen_at timestamptz NOT NULL DEFAULT now()
 );
