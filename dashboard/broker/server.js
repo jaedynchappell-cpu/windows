@@ -406,7 +406,7 @@ async function handle(req, res) {
 
     if (match && !match[2] && req.method === "DELETE") {
       const current = await client.query(
-        "SELECT id,guac_auth_ciphertext FROM apex_sessions WHERE id=$1 AND owner_subject=$2 AND revoked_at IS NULL",
+        "SELECT s.id,s.guac_auth_ciphertext,m.provider,m.provider_ref FROM apex_sessions s JOIN apex_machines m ON m.id=s.machine_id AND m.owner_subject=s.owner_subject WHERE s.id=$1 AND s.owner_subject=$2 AND s.revoked_at IS NULL",
         [match[1], identity.subject]
       );
       if (!current.rowCount) { send(res, 404, { error: "Session not found or already revoked" }); return; }
@@ -421,8 +421,12 @@ async function handle(req, res) {
       try {
         await closeGuacamoleSession(current.rows[0]);
         await client.query("UPDATE apex_sessions SET guac_auth_ciphertext=NULL WHERE id=$1", [match[1]]);
+        if (current.rows[0].provider === "aws-workspaces" && current.rows[0].provider_ref) {
+          const aws = createWorkSpacesProvider({ env: process.env });
+          await aws.stop(current.rows[0].provider_ref);
+        }
       } catch (error) {
-        console.warn("Remote stream revocation will be retried:", error.message);
+        console.warn("Remote stream revocation or WorkSpace stop will be retried:", error.message);
       }
       send(res, 200, { ok: true, sessionId: match[1], state: "revoked" });
       return;
@@ -442,9 +446,21 @@ async function handle(req, res) {
           try { launchUrl = new URL(AWS_WORKSPACES_WEB_ACCESS_URL); } catch { throw Object.assign(new Error("AWS WorkSpaces Web Access URL is not configured"), { statusCode: 503 }); }
           if (launchUrl.protocol !== "https:") throw Object.assign(new Error("AWS WorkSpaces Web Access URL must use HTTPS"), { statusCode: 503 });
           if (!session.rows[0].provider_ref) throw Object.assign(new Error("AWS WorkSpace reference is missing"), { statusCode: 503 });
+          const aws = createWorkSpacesProvider({ env: process.env });
+          const workspace = await aws.describe(session.rows[0].provider_ref);
+          if (!workspace) throw Object.assign(new Error("AWS WorkSpace could not be found"), { statusCode: 404 });
+          if (workspace.state === "STOPPED") {
+            await aws.start(session.rows[0].provider_ref);
+            send(res, 202, { stream: { adapter: "aws-workspaces-web-access", state: "starting", message: "Your cloud PC is starting. Try connecting again in a few minutes." } });
+            return;
+          }
+          if (workspace.state !== "AVAILABLE") {
+            send(res, 409, { error: "AWS WorkSpace is not ready for browser access", state: workspace.state });
+            return;
+          }
           const saved = await client.query("UPDATE apex_sessions SET state='active' WHERE id=$1 AND owner_subject=$2 AND state='pending' AND revoked_at IS NULL AND expires_at>now() RETURNING id", [match[1], identity.subject]);
           if (!saved.rowCount) { send(res, 401, { error: "Session was revoked or expired before streaming could start" }); return; }
-          send(res, 200, { stream: { adapter: "aws-workspaces-web-access", launchUrl: launchUrl.toString(), workspaceId: session.rows[0].provider_ref, authentication: "Sign in with the assigned WorkSpaces directory account" } });
+          send(res, 200, { stream: { adapter: "aws-workspaces-web-access", launchUrl: launchUrl.toString(), authentication: "Sign in with the assigned WorkSpaces directory account" } });
           return;
         }
         const access = await createGuacamoleAccess(identity, match[1], session.rows[0]);
