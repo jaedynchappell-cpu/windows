@@ -47,6 +47,7 @@
   let config = null;
   let accessToken = "";
   let busy = false;
+  const activeStreams = new Map();
 
   function status(text, kind = "") {
     message.textContent = text;
@@ -101,24 +102,41 @@
       if (busy) return;
       busy = true;
       create.disabled = true;
+      let sessionId = null;
+      let viewer = null;
       try {
         const result = await broker("/v1/sessions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ machineId: machine.id })
         });
-        status("Secure session " + result.session.id + " created. It expires at " + new Date(result.session.expiresAt).toLocaleTimeString() + ". Streaming is waiting for the isolated desktop adapter.", "");
-        create.textContent = "Session pending";
+        sessionId = result.session.id;
+        const streamResult = await broker("/v1/sessions/" + encodeURIComponent(sessionId) + "/stream", {
+          method: "POST",
+          headers: { "X-Apex-Session-Credential": result.streamCredential }
+        });
+        if (!window.ApexGuacClient) throw new Error("The browser streaming client did not load.");
+        viewer = document.createElement("div");
+        viewer.className = "apex-remote-viewer";
+        row.insertAdjacentElement("afterend", viewer);
+        const remote = window.ApexGuacClient.mount(viewer, streamResult.stream);
+        activeStreams.set(sessionId, remote);
+        status("Your private Windows desktop is connected. The session expires at " + new Date(result.session.expiresAt).toLocaleTimeString() + ".", "good");
+        create.textContent = "Connected";
         const revoke = document.createElement("button");
         revoke.className = "apex-logout";
         revoke.type = "button";
-        revoke.textContent = "Revoke session";
+        revoke.textContent = "Disconnect";
         revoke.addEventListener("click", async () => {
           revoke.disabled = true;
           try {
-            await broker("/v1/sessions/" + encodeURIComponent(result.session.id), { method: "DELETE" });
-            status("Session revoked. Its credential can no longer be used.", "good");
-            revoke.textContent = "Revoked";
+            await broker("/v1/sessions/" + encodeURIComponent(sessionId), { method: "DELETE" });
+            activeStreams.get(sessionId)?.disconnect();
+            activeStreams.delete(sessionId);
+            status("Remote desktop disconnected and session revoked.", "good");
+            revoke.textContent = "Disconnected";
+            create.textContent = "Connect again";
+            create.disabled = false;
           } catch (error) {
             status(error.message, "bad");
             revoke.disabled = false;
@@ -126,8 +144,11 @@
         });
         row.append(revoke);
       } catch (error) {
+        if (sessionId) await broker("/v1/sessions/" + encodeURIComponent(sessionId), { method: "DELETE" }).catch(() => {});
+        viewer?.remove();
         status(error.message, "bad");
         create.disabled = false;
+        create.textContent = "Connect";
       } finally { busy = false; }
     });
     row.append(info, create);
