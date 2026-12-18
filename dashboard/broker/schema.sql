@@ -5,6 +5,9 @@ CREATE TABLE IF NOT EXISTS apex_users (
   email varchar(320),
   plan varchar(16) NOT NULL DEFAULT 'free' CHECK (plan IN ('free', 'paid')),
   is_owner boolean NOT NULL DEFAULT false,
+  stripe_customer_id varchar(255) UNIQUE,
+  stripe_subscription_id varchar(255),
+  subscription_status varchar(32) NOT NULL DEFAULT 'none',
   created_at timestamptz NOT NULL DEFAULT now(),
   last_seen_at timestamptz NOT NULL DEFAULT now()
 );
@@ -49,3 +52,9 @@ CREATE INDEX IF NOT EXISTS apex_audit_actor_idx ON apex_audit_events(actor_subje
 
 -- Machine rows are provisioned by trusted host automation, never by a public client.
 -- A machine must be assigned to a verified OIDC subject before its status is set to ready.
+
+CREATE TABLE IF NOT EXISTS apex_billing_events (
+  stripe_event_id varchar(255) PRIMARY KEY,
+  event_type varchar(120) NOT NULL,
+  received_at timestamptz NOT NULL DEFAULT now()
+);
