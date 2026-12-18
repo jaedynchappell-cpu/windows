@@ -17,6 +17,9 @@ const REDIRECT_URI = process.env.OIDC_REDIRECT_URI || "";
 const OIDC_SCOPE = process.env.OIDC_SCOPE || "openid profile email";
 const DATABASE_URL = process.env.DATABASE_URL || "";
 const OWNER_OIDC_SUB = process.env.OWNER_OIDC_SUB || "";
+const MACHINE_CREDENTIAL_KEY = Buffer.from(process.env.MACHINE_CREDENTIAL_KEY || "", "base64");
+const GUACAMOLE_JSON_SECRET = process.env.GUACAMOLE_JSON_SECRET || "";
+const GUACAMOLE_INTERNAL_URL = (process.env.GUACAMOLE_INTERNAL_URL || "").replace(/\\/$/, "");
 
 if (!ISSUER || !AUDIENCE || !JWKS_URL || !DATABASE_URL || !AUTHORIZATION_ENDPOINT || !TOKEN_ENDPOINT || !CLIENT_ID) {
   console.error("OIDC_ISSUER, OIDC_AUDIENCE, OIDC_JWKS_URL, OIDC_AUTHORIZATION_ENDPOINT, OIDC_TOKEN_ENDPOINT, OIDC_CLIENT_ID, and DATABASE_URL are required.");
@@ -97,6 +100,136 @@ async function ensureUser(client, identity) {
 
 function safeMachine(row) {
   return { id: row.id, name: row.name, platform: row.platform, status: row.status, createdAt: row.created_at };
+}
+
+function decryptStoredSecret(value) {
+  if (MACHINE_CREDENTIAL_KEY.length !== 32 || typeof value !== "string") throw new Error("Machine credential encryption is not configured");
+  const [ivText, tagText, encryptedText] = value.split(".");
+  if (!ivText || !tagText || !encryptedText) throw new Error("Stored machine credential is invalid");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", MACHINE_CREDENTIAL_KEY, Buffer.from(ivText, "base64url"));
+  decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+  return Buffer.concat([decipher.update(Buffer.from(encryptedText, "base64url")), decipher.final()]).toString("utf8");
+}
+
+function encryptStoredSecret(value) {
+  if (MACHINE_CREDENTIAL_KEY.length !== 32) throw new Error("Machine credential encryption is not configured");
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", MACHINE_CREDENTIAL_KEY, iv);
+  const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+  return [iv, cipher.getAuthTag(), encrypted].map((part) => part.toString("base64url")).join(".");
+}
+
+function encryptGuacamoleJson(payload) {
+  if (!/^[a-f0-9]{32}$/i.test(GUACAMOLE_JSON_SECRET)) throw new Error("Guacamole JSON authentication is not configured");
+  const key = Buffer.from(GUACAMOLE_JSON_SECRET, "hex");
+  const json = Buffer.from(JSON.stringify(payload), "utf8");
+  const signature = crypto.createHmac("sha256", key).update(json).digest();
+  const cipher = crypto.createCipheriv("aes-128-cbc", key, Buffer.alloc(16));
+  return Buffer.concat([cipher.update(Buffer.concat([signature, json])), cipher.final()]).toString("base64");
+}
+
+async function createGuacamoleAccess(identity, sessionId, machine) {
+  if (!GUACAMOLE_INTERNAL_URL || MACHINE_CREDENTIAL_KEY.length !== 32 || !/^[a-f0-9]{32}$/i.test(GUACAMOLE_JSON_SECRET)) {
+    const error = new Error("The secure browser streaming gateway is not configured on the cloud host.");
+    error.statusCode = 503;
+    throw error;
+  }
+  const password = decryptStoredSecret(machine.credential_ciphertext);
+  const connectionName = "Apex-" + sessionId;
+  const authPayload = {
+    username: identity.subject,
+    expires: Date.now() + (SESSION_TTL_SECONDS + 60) * 1000,
+    connections: {
+      [connectionName]: {
+        protocol: "rdp",
+        parameters: {
+          hostname: machine.container_name,
+          port: "3389",
+          username: "ApexUser",
+          password,
+          "ignore-cert": "true",
+          security: "any",
+          "color-depth": "24",
+          "enable-audio": "true",
+          "enable-drive": "false"
+        }
+      }
+    }
+  };
+  const base = GUACAMOLE_INTERNAL_URL;
+  const authResponse = await fetch(base + "/api/tokens", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ data: encryptGuacamoleJson(authPayload) }),
+    signal: AbortSignal.timeout(10000)
+  });
+  const authData = await authResponse.json().catch(() => ({}));
+  if (!authResponse.ok || typeof authData.authToken !== "string" || typeof authData.dataSource !== "string") {
+    const error = new Error("The streaming gateway could not authenticate this desktop session.");
+    error.statusCode = 502;
+    throw error;
+  }
+  const connectionResponse = await fetch(
+    base + "/api/session/data/" + encodeURIComponent(authData.dataSource) + "/connections?token=" + encodeURIComponent(authData.authToken),
+    { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000) }
+  );
+  const connections = await connectionResponse.json().catch(() => ({}));
+  if (!connectionResponse.ok) {
+    const error = new Error("The streaming gateway did not return the desktop connection.");
+    error.statusCode = 502;
+    throw error;
+  }
+  const connection = Object.values(connections).find((item) => item && item.name === connectionName);
+  if (!connection || typeof connection.identifier !== "string") {
+    const error = new Error("The streaming gateway could not find the assigned desktop connection.");
+    error.statusCode = 502;
+    throw error;
+  }
+  return {
+    authToken: authData.authToken,
+    dataSource: authData.dataSource,
+    connectionId: connection.identifier
+  };
+}
+
+async function closeGuacamoleSession(session) {
+  if (!session.guac_auth_ciphertext || !session.guac_data_source || !session.guac_connection_id || !GUACAMOLE_INTERNAL_URL) return;
+  const token = decryptStoredSecret(session.guac_auth_ciphertext);
+  const base = GUACAMOLE_INTERNAL_URL;
+  const activeResponse = await fetch(
+    base + "/api/session/data/" + encodeURIComponent(session.guac_data_source) + "/activeConnections?token=" + encodeURIComponent(token),
+    { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000) }
+  );
+  if (!activeResponse.ok) throw new Error("Could not inspect active streaming sessions");
+  const active = await activeResponse.json().catch(() => ({}));
+  const removals = Object.entries(active)
+    .filter(([, connection]) => connection?.connectionIdentifier === session.guac_connection_id && connection?.username === session.owner_subject)
+    .map(([identifier]) => ({ op: "remove", path: "/" + identifier.replace(/~/g, "~0").replace(/\\//g, "~1") }));
+  if (!removals.length) return;
+  const response = await fetch(
+    base + "/api/session/data/" + encodeURIComponent(session.guac_data_source) + "/activeConnections?token=" + encodeURIComponent(token),
+    {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(removals),
+      signal: AbortSignal.timeout(10000)
+    }
+  );
+  if (!response.ok) throw new Error("Could not close the active streaming session");
+}
+
+async function reapExpiredSessions() {
+  const result = await pool.query(
+    "SELECT id,owner_subject,guac_auth_ciphertext,guac_data_source,guac_connection_id FROM apex_sessions WHERE guac_auth_ciphertext IS NOT NULL AND (expires_at <= now() OR revoked_at IS NOT NULL) ORDER BY expires_at LIMIT 50"
+  );
+  for (const session of result.rows) {
+    try {
+      await closeGuacamoleSession(session);
+      await pool.query("UPDATE apex_sessions SET guac_auth_ciphertext=NULL WHERE id=$1", [session.id]);
+    } catch (error) {
+      console.warn("Could not close an expired remote stream:", error.message);
+    }
+  }
 }
 
 async function handle(req, res) {
@@ -282,15 +415,25 @@ async function handle(req, res) {
     }
 
     if (match && !match[2] && req.method === "DELETE") {
-      const result = await client.query(
-        "UPDATE apex_sessions SET state = 'revoked', revoked_at = now() WHERE id = $1 AND owner_subject = $2 AND revoked_at IS NULL RETURNING id",
+      const current = await client.query(
+        "SELECT id,owner_subject,guac_auth_ciphertext,guac_data_source,guac_connection_id FROM apex_sessions WHERE id=$1 AND owner_subject=$2 AND revoked_at IS NULL",
         [match[1], identity.subject]
       );
-      if (!result.rowCount) { send(res, 404, { error: "Session not found or already revoked" }); return; }
+      if (!current.rowCount) { send(res, 404, { error: "Session not found or already revoked" }); return; }
+      await client.query(
+        "UPDATE apex_sessions SET state='revoked',revoked_at=now() WHERE id=$1 AND owner_subject=$2 AND revoked_at IS NULL",
+        [match[1], identity.subject]
+      );
       await client.query(
         "INSERT INTO apex_audit_events (actor_subject, event_type, resource_id) VALUES ($1, 'session.revoked', $2)",
         [identity.subject, match[1]]
       );
+      try {
+        await closeGuacamoleSession(current.rows[0]);
+        await client.query("UPDATE apex_sessions SET guac_auth_ciphertext=NULL WHERE id=$1", [match[1]]);
+      } catch (error) {
+        console.warn("Remote stream revocation will be retried:", error.message);
+      }
       send(res, 200, { ok: true, sessionId: match[1], state: "revoked" });
       return;
     }
@@ -299,11 +442,33 @@ async function handle(req, res) {
       const supplied = req.headers["x-apex-session-credential"] || "";
       const hash = crypto.createHash("sha256").update(String(supplied)).digest("hex");
       const session = await client.query(
-        "SELECT id FROM apex_sessions WHERE id = $1 AND owner_subject = $2 AND token_hash = $3 AND state = 'pending' AND revoked_at IS NULL AND expires_at > now()",
+        "SELECT s.id,s.expires_at,m.id AS machine_id,m.status,m.container_name,m.credential_ciphertext FROM apex_sessions s JOIN apex_machines m ON m.id=s.machine_id AND m.owner_subject=s.owner_subject WHERE s.id=$1 AND s.owner_subject=$2 AND s.token_hash=$3 AND s.state='pending' AND s.revoked_at IS NULL AND s.expires_at>now() AND m.status='ready' AND m.deleted_at IS NULL",
         [match[1], identity.subject, hash]
       );
-      if (!session.rowCount) { send(res, 401, { error: "Session credential is invalid, expired, or revoked" }); return; }
-      send(res, 503, { error: "Remote streaming adapter is not configured. Session ownership was verified, but no desktop endpoint is exposed yet." });
+      if (!session.rowCount) { send(res, 401, { error: "Session credential is invalid, expired, revoked, or the desktop is not ready" }); return; }
+      try {
+        const access = await createGuacamoleAccess(identity, match[1], session.rows[0]);
+        const saved = await client.query(
+          "UPDATE apex_sessions SET state='active',guac_auth_ciphertext=$2,guac_data_source=$3,guac_connection_id=$4 WHERE id=$1 AND owner_subject=$5 AND state='pending' AND revoked_at IS NULL AND expires_at>now() RETURNING id",
+          [match[1], encryptStoredSecret(access.authToken), access.dataSource, access.connectionId, identity.subject]
+        );
+        if (!saved.rowCount) {
+          send(res, 401, { error: "Session was revoked or expired before streaming could start" });
+          return;
+        }
+        send(res, 200, {
+          stream: {
+            adapter: "guacamole",
+            endpoint: "/guac/websocket-tunnel",
+            authToken: access.authToken,
+            dataSource: access.dataSource,
+            connectionId: access.connectionId,
+            expiresAt: session.rows[0].expires_at
+          }
+        });
+      } catch (error) {
+        send(res, error.statusCode || 503, { error: error.statusCode ? error.message : "Remote streaming gateway is unavailable" });
+      }
       return;
     }
 
@@ -329,6 +494,9 @@ async function ensurePlanSchema() {
   await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS stripe_customer_id varchar(255) UNIQUE");
   await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS stripe_subscription_id varchar(255)");
   await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS subscription_status varchar(32) NOT NULL DEFAULT 'none'");
+  await pool.query("ALTER TABLE apex_sessions ADD COLUMN IF NOT EXISTS guac_auth_ciphertext text");
+  await pool.query("ALTER TABLE apex_sessions ADD COLUMN IF NOT EXISTS guac_data_source varchar(128)");
+  await pool.query("ALTER TABLE apex_sessions ADD COLUMN IF NOT EXISTS guac_connection_id varchar(128)");
   await pool.query("ALTER TABLE apex_machines ADD COLUMN IF NOT EXISTS container_name varchar(128) UNIQUE");
   await pool.query("ALTER TABLE apex_machines ADD COLUMN IF NOT EXISTS credential_ciphertext text");
   await pool.query("ALTER TABLE apex_machines ADD COLUMN IF NOT EXISTS provider_ref varchar(255)");
@@ -346,7 +514,11 @@ async function ensurePlanSchema() {
 }
 
 ensurePlanSchema()
-  .then(() => server.listen(PORT, HOST, () => console.log("Apex Cloud session broker listening on " + HOST + ":" + PORT)))
+  .then(() => {
+    server.listen(PORT, HOST, () => console.log("Apex Cloud session broker listening on " + HOST + ":" + PORT));
+    const cleanupTimer = setInterval(() => reapExpiredSessions().catch((error) => console.warn("Session cleanup failed:", error.message)), 30000);
+    cleanupTimer.unref();
+  })
   .catch((error) => {
     console.error("Broker schema initialization failed:", error.message);
     process.exit(1);
