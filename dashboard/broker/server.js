@@ -36,7 +36,7 @@ for (const [label, value] of [["OIDC_ISSUER", ISSUER], ["OIDC_JWKS_URL", JWKS_UR
 const jwks = createRemoteJWKSet(new URL(JWKS_URL), { timeoutDuration: 5000, cooldownDuration: 30000 });
 const pool = new Pool({ connectionString: DATABASE_URL, max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000 });
 const rateBuckets = new Map();
-const SESSION_TTL_SECONDS = Math.min(Math.max(Number(process.env.SESSION_TTL_SECONDS || 300), 60), 900);
+const SESSION_TTL_SECONDS = Math.min(Math.max(Number(process.env.SESSION_TTL_SECONDS || 14400), 60), 28800);
 
 function send(res, status, body) {
   res.writeHead(status, {
