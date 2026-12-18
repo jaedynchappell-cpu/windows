@@ -15,6 +15,7 @@ const CLIENT_ID = process.env.OIDC_CLIENT_ID || "";
 const REDIRECT_URI = process.env.OIDC_REDIRECT_URI || "";
 const OIDC_SCOPE = process.env.OIDC_SCOPE || "openid profile email";
 const DATABASE_URL = process.env.DATABASE_URL || "";
+const OWNER_OIDC_SUB = process.env.OWNER_OIDC_SUB || "";
 
 if (!ISSUER || !AUDIENCE || !JWKS_URL || !DATABASE_URL || !AUTHORIZATION_ENDPOINT || !TOKEN_ENDPOINT || !CLIENT_ID) {
   console.error("OIDC_ISSUER, OIDC_AUDIENCE, OIDC_JWKS_URL, OIDC_AUTHORIZATION_ENDPOINT, OIDC_TOKEN_ENDPOINT, OIDC_CLIENT_ID, and DATABASE_URL are required.");
@@ -262,6 +263,14 @@ async function ensurePlanSchema() {
   // Safe for existing installations whose PostgreSQL volume predates plan support.
   await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS plan varchar(16) NOT NULL DEFAULT 'free' CHECK (plan IN ('free', 'paid'))");
   await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS is_owner boolean NOT NULL DEFAULT false");
+  if (OWNER_OIDC_SUB) {
+    await pool.query("INSERT INTO apex_users (oidc_subject) VALUES ($1) ON CONFLICT (oidc_subject) DO NOTHING", [OWNER_OIDC_SUB]);
+    const result = await pool.query(
+      "UPDATE apex_users SET is_owner = true, plan = 'free' WHERE oidc_subject = $1 AND (is_owner = true OR NOT EXISTS (SELECT 1 FROM apex_users WHERE is_owner = true)) RETURNING oidc_subject",
+      [OWNER_OIDC_SUB]
+    );
+    if (!result.rowCount) throw new Error("OWNER_OIDC_SUB conflicts with an already assigned owner; refusing to change ownership");
+  }
 }
 
 ensurePlanSchema()
