@@ -204,7 +204,7 @@ async function closeGuacamoleSession(session) {
   const active = await activeResponse.json().catch(() => ({}));
   const removals = Object.entries(active)
     .filter(([, connection]) => connection?.connectionIdentifier === session.guac_connection_id)
-    .map(([identifier]) => ({ op: "remove", path: "/" + identifier.replace(/~/g, "~0").replace(/\\//g, "~1") }));
+    .map(([identifier]) => ({ op: "remove", path: "/" + identifier.replace(/~/g, "~0").split("/").join("~1") }));
   if (!removals.length) return;
   const response = await fetch(
     base + "/api/session/data/" + encodeURIComponent(session.guac_data_source) + "/activeConnections?token=" + encodeURIComponent(token),
