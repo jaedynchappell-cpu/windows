@@ -2,6 +2,7 @@ import http from "node:http";
 import crypto from "node:crypto";
 import pg from "pg";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { createSubscriptionCheckout, handleStripeWebhook } from "./billing.js";
 
 const { Pool } = pg;
 const PORT = Number(process.env.PORT || 8788);
@@ -136,6 +137,10 @@ async function handle(req, res) {
     send(res, 200, { issuer: ISSUER, authorizationEndpoint: AUTHORIZATION_ENDPOINT, tokenEndpoint: TOKEN_ENDPOINT, clientId: CLIENT_ID, audience: AUDIENCE, redirectUri: REDIRECT_URI || null, scope: OIDC_SCOPE });
     return;
   }
+  if (req.method === "POST" && url.pathname === "/billing/webhook") {
+    await handleStripeWebhook(req, pool, (status, body) => send(res, status, body));
+    return;
+  }
   if (!url.pathname.startsWith("/v1/")) { send(res, 404, { error: "Not found" }); return; }
   const identity = await authenticate(req);
   if (!identity) { send(res, 401, { error: "Valid OIDC access token required" }); return; }
@@ -143,6 +148,25 @@ async function handle(req, res) {
   const client = await pool.connect();
   try {
     await ensureUser(client, identity);
+
+    if (req.method === "POST" && url.pathname === "/v1/billing/checkout") {
+      const accountResult = await client.query(
+        "SELECT email, is_owner, stripe_customer_id, stripe_subscription_id, subscription_status FROM apex_users WHERE oidc_subject = $1",
+        [identity.subject]
+      );
+      const account = accountResult.rows[0];
+      if (account.stripe_subscription_id && ["active", "trialing"].includes(account.subscription_status)) {
+        send(res, 409, { error: "This account already has an active subscription" });
+        return;
+      }
+      try {
+        const checkoutUrl = await createSubscriptionCheckout(identity, account);
+        send(res, 200, { checkoutUrl });
+      } catch (error) {
+        send(res, error.statusCode || 502, { error: error.statusCode ? error.message : "Could not start subscription checkout" });
+      }
+      return;
+    }
 
     if (req.method === "GET" && url.pathname === "/v1/me") {
       const result = await client.query("SELECT oidc_subject, email, created_at, plan, is_owner FROM apex_users WHERE oidc_subject = $1", [identity.subject]);
@@ -263,6 +287,10 @@ async function ensurePlanSchema() {
   // Safe for existing installations whose PostgreSQL volume predates plan support.
   await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS plan varchar(16) NOT NULL DEFAULT 'free' CHECK (plan IN ('free', 'paid'))");
   await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS is_owner boolean NOT NULL DEFAULT false");
+  await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS stripe_customer_id varchar(255) UNIQUE");
+  await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS stripe_subscription_id varchar(255)");
+  await pool.query("ALTER TABLE apex_users ADD COLUMN IF NOT EXISTS subscription_status varchar(32) NOT NULL DEFAULT 'none'");
+  await pool.query("CREATE TABLE IF NOT EXISTS apex_billing_events (stripe_event_id varchar(255) PRIMARY KEY, event_type varchar(120) NOT NULL, received_at timestamptz NOT NULL DEFAULT now())");
   if (OWNER_OIDC_SUB) {
     await pool.query("INSERT INTO apex_users (oidc_subject) VALUES ($1) ON CONFLICT (oidc_subject) DO NOTHING", [OWNER_OIDC_SUB]);
     const result = await pool.query(
