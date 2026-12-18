@@ -179,8 +179,9 @@ async function createGuacamoleAccess(identity, sessionId, machine) {
     error.statusCode = 502;
     throw error;
   }
-  const connection = Object.values(connections).find((item) => item && item.name === connectionName);
-  if (!connection || typeof connection.identifier !== "string") {
+  const connectionEntry = Object.entries(connections).find(([key, item]) => key === connectionName || item?.name === connectionName);
+  const connectionId = connectionEntry?.[1]?.identifier || connectionEntry?.[0];
+  if (typeof connectionId !== "string" || !connectionId) {
     const error = new Error("The streaming gateway could not find the assigned desktop connection.");
     error.statusCode = 502;
     throw error;
@@ -188,7 +189,7 @@ async function createGuacamoleAccess(identity, sessionId, machine) {
   return {
     authToken: authData.authToken,
     dataSource: authData.dataSource,
-    connectionId: connection.identifier
+    connectionId
   };
 }
 
