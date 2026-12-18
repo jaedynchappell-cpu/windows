@@ -4,6 +4,7 @@ WORKDIR /app
 COPY dashboard/web-server.js ./web-server.js
 COPY dashboard/index.html ./index.html
 COPY dashboard/connection.js ./connection.js
+COPY dashboard/broker-client.js ./broker-client.js
 COPY dashboard/manifest.webmanifest ./manifest.webmanifest
 COPY dashboard/apex-icon.svg ./apex-icon.svg
 COPY dashboard/service-worker.js ./service-worker.js
