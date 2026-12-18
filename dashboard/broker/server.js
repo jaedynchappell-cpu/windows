@@ -194,40 +194,18 @@ async function createGuacamoleAccess(identity, sessionId, machine) {
 }
 
 async function closeGuacamoleSession(session) {
-  if (!session.guac_auth_ciphertext || !session.guac_data_source || !session.guac_connection_id || !GUACAMOLE_INTERNAL_URL) return;
+  if (!session.guac_auth_ciphertext || !GUACAMOLE_INTERNAL_URL) return;
   const token = decryptStoredSecret(session.guac_auth_ciphertext);
-  const base = GUACAMOLE_INTERNAL_URL;
-  const activeResponse = await fetch(
-    base + "/api/session/data/" + encodeURIComponent(session.guac_data_source) + "/activeConnections?token=" + encodeURIComponent(token),
-    { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000) }
-  );
-  if (!activeResponse.ok) throw new Error("Could not inspect active streaming sessions");
-  const active = await activeResponse.json().catch(() => ({}));
-  const removals = Object.entries(active)
-    .filter(([, connection]) => connection?.connectionIdentifier === session.guac_connection_id)
-    .map(([identifier]) => ({ op: "remove", path: "/" + identifier.replace(/~/g, "~0").split("/").join("~1") }));
-  if (removals.length) {
-    const response = await fetch(
-      base + "/api/session/data/" + encodeURIComponent(session.guac_data_source) + "/activeConnections?token=" + encodeURIComponent(token),
-      {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(removals),
-        signal: AbortSignal.timeout(10000)
-      }
-    );
-    if (!response.ok) throw new Error("Could not close the active streaming session");
-  }
-  const tokenResponse = await fetch(base + "/api/tokens/" + encodeURIComponent(token), {
+  const response = await fetch(GUACAMOLE_INTERNAL_URL + "/api/tokens/" + encodeURIComponent(token), {
     method: "DELETE",
     signal: AbortSignal.timeout(10000)
   });
-  if (!tokenResponse.ok && tokenResponse.status !== 404) throw new Error("Could not invalidate the remote desktop access token");
+  if (!response.ok && response.status !== 404) throw new Error("Could not invalidate the remote desktop access token");
 }
 
 async function reapExpiredSessions() {
   const result = await pool.query(
-    "SELECT id,owner_subject,guac_auth_ciphertext,guac_data_source,guac_connection_id FROM apex_sessions WHERE guac_auth_ciphertext IS NOT NULL AND (expires_at <= now() OR revoked_at IS NOT NULL) ORDER BY expires_at LIMIT 50"
+    "SELECT id,guac_auth_ciphertext FROM apex_sessions WHERE guac_auth_ciphertext IS NOT NULL AND (expires_at <= now() OR revoked_at IS NOT NULL) ORDER BY expires_at LIMIT 50"
   );
   for (const session of result.rows) {
     try {
@@ -423,7 +401,7 @@ async function handle(req, res) {
 
     if (match && !match[2] && req.method === "DELETE") {
       const current = await client.query(
-        "SELECT id,owner_subject,guac_auth_ciphertext,guac_data_source,guac_connection_id FROM apex_sessions WHERE id=$1 AND owner_subject=$2 AND revoked_at IS NULL",
+        "SELECT id,guac_auth_ciphertext FROM apex_sessions WHERE id=$1 AND owner_subject=$2 AND revoked_at IS NULL",
         [match[1], identity.subject]
       );
       if (!current.rowCount) { send(res, 404, { error: "Session not found or already revoked" }); return; }
