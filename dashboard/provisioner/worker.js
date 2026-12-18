@@ -6,7 +6,8 @@ import pg from "pg";
 const { Pool } = pg;
 const DATABASE_URL = process.env.DATABASE_URL || "";
 const SOCKET = process.env.DOCKER_SOCKET || "/var/run/docker.sock";
-const NETWORK = process.env.APEX_DESKTOP_NETWORK || "apex-desktops";
+const GUACD_CONTAINER = process.env.GUACD_CONTAINER || "apex-guacd";
+const PROVISIONER_CONTAINER = process.env.PROVISIONER_CONTAINER || "apex-cloud-provisioner";
 const IMAGE = process.env.WINDOWS_IMAGE || "dockurr/windows:latest";
 const CPU_CORES = Math.min(Math.max(Number(process.env.WINDOWS_CPU_CORES || 2), 1), 16);
 const RAM_GB = Math.min(Math.max(Number(process.env.WINDOWS_RAM_GB || 8), 4), 64);
@@ -58,15 +59,6 @@ function docker(path, method = "GET", body, timeoutMs = 15000) {
   });
 }
 
-async function ensureNetwork() {
-  try {
-    await docker("/networks/" + encodeURIComponent(NETWORK));
-  } catch (error) {
-    if (error.statusCode !== 404) throw error;
-    await docker("/networks/create", "POST", { Name: NETWORK, Driver: "bridge", Internal: false, Attachable: true, Labels: { "apex-cloud.managed": "true" } });
-  }
-}
-
 function waitForPort(host, port, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   return new Promise((resolve, reject) => {
@@ -89,11 +81,22 @@ async function provision(job) {
   const containerName = "apex-windows-" + suffix;
   const volumeName = "apex-machine-" + suffix;
   const password = randomPassword();
+  const networkName = "apex-machine-net-" + suffix;
   const slash = IMAGE.lastIndexOf("/");
   const colon = IMAGE.lastIndexOf(":");
   const imageName = colon > slash ? IMAGE.slice(0, colon) : IMAGE;
   const imageTag = colon > slash ? IMAGE.slice(colon + 1) : "latest";
   await docker("/images/create?fromImage=" + encodeURIComponent(imageName) + "&tag=" + encodeURIComponent(imageTag), "POST", undefined, 20 * 60 * 1000);
+
+  const network = await docker("/networks/create", "POST", {
+    Name: networkName,
+    Driver: "bridge",
+    Internal: false,
+    Attachable: true,
+    Labels: { "apex-cloud.managed": "true", "apex-cloud.machine-id": machine.id, "apex-cloud.owner": crypto.createHash("sha256").update(machine.owner_subject).digest("hex") }
+  });
+  await docker("/networks/" + network.Id + "/connect", "POST", { Container: GUACD_CONTAINER });
+  await docker("/networks/" + network.Id + "/connect", "POST", { Container: PROVISIONER_CONTAINER });
 
   await docker("/volumes/create", "POST", { Name: volumeName, Labels: { "apex-cloud.machine-id": machine.id, "apex-cloud.owner": crypto.createHash("sha256").update(machine.owner_subject).digest("hex") } }).catch((error) => {
     if (error.statusCode !== 409) throw error;
@@ -127,7 +130,7 @@ async function provision(job) {
       RestartPolicy: { Name: "unless-stopped" },
       SecurityOpt: ["no-new-privileges:true"]
     },
-    NetworkingConfig: { EndpointsConfig: { [NETWORK]: {} } }
+    NetworkingConfig: { EndpointsConfig: { [networkName]: {} } }
   };
 
   const created = await docker("/containers/create?name=" + encodeURIComponent(containerName), "POST", config);
@@ -137,7 +140,7 @@ async function provision(job) {
   );
   await docker("/containers/" + created.Id + "/start", "POST");
   const inspect = await docker("/containers/" + created.Id + "/json");
-  const address = inspect.NetworkSettings?.Networks?.[NETWORK]?.IPAddress;
+  const address = inspect.NetworkSettings?.Networks?.[networkName]?.IPAddress;
   if (!address) throw new Error("Windows VM did not receive a private desktop-network address");
 
   // First boot includes unattended Windows installation. Never expose RDP publicly.
@@ -172,14 +175,20 @@ async function claimJob() {
 
 async function cleanupMachine(machineId) {
   const suffix = machineId.replace(/-/g, "");
+  const networkName = "apex-machine-net-" + suffix;
   await docker("/containers/apex-windows-" + suffix + "?force=true&v=true", "DELETE").catch(() => {});
   await docker("/volumes/apex-machine-" + suffix, "DELETE").catch(() => {});
+  try {
+    const network = await docker("/networks/" + encodeURIComponent(networkName));
+    await docker("/networks/" + network.Id + "/disconnect", "POST", { Container: GUACD_CONTAINER, Force: true }).catch(() => {});
+    await docker("/networks/" + network.Id + "/disconnect", "POST", { Container: PROVISIONER_CONTAINER, Force: true }).catch(() => {});
+    await docker("/networks/" + network.Id, "DELETE").catch(() => {});
+  } catch {}
   await pool.query("UPDATE apex_machines SET container_name=NULL,credential_ciphertext=NULL,provider_ref=NULL WHERE id=$1", [machineId]).catch(() => {});
 }
 
 async function run() {
-  await ensureNetwork();
-  console.log("Apex Cloud provisioning worker ready; network=" + NETWORK + ", image=" + IMAGE);
+  console.log("Apex Cloud provisioning worker ready; image=" + IMAGE);
   while (true) {
     const job = await claimJob();
     if (!job) {
