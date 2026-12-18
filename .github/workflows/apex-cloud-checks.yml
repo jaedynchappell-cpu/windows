@@ -43,4 +43,5 @@ jobs:
           DASHBOARD_API_TOKEN: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           DOCKER_GID: "999"
           BROKER_DB_PASSWORD: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          CLOUDFLARE_TUNNEL_TOKEN: test-placeholder-tunnel-token
         run: docker compose -f compose.yml -f compose.cloudflare.yml config --quiet
